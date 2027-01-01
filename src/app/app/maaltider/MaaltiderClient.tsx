@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { Ark, Del, Feil, FolkValg, Hake, IkkeHentet, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg } from "@/components/ui";
+import { Ark, Del, Feil, FolkValg, Hake, IkkeHentet, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg, VoksendeFelt } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { dagsnavn, fraIso, isoDag, mandag, plussDager, stor, ukenummer } from "@/lib/dato";
 import { forsteListe } from "@/lib/hendelser";
-import { ingredientLines, mergeIngredients, staarPaaLista, type Ingredient } from "@/lib/ingredients";
+import { ingredientLines, lesIngredienser, mergeIngredients, staarPaaLista, type Ingredient } from "@/lib/ingredients";
 import { fornavn } from "@/lib/folk";
 import { useFerskt } from "@/lib/ferskt";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ type Oppskrift = {
   servings: number | null; total_time_minutes: number | null; ingredients: Ingredient[]; times_used: number;
 };
 type Middag = { id: string; date: string; title: string | null; cook_id: string | null; recipe_id: string | null };
-const TOM = { title: "", body: "", url: "", image_url: null as string | null, servings: "", tid: "", ingredients: [] as Ingredient[] };
+const TOM = { title: "", body: "", url: "", image_url: null as string | null, servings: "", tid: "", ingredienser: "" };
+const somTekst = (ing: Ingredient[] | null) => ingredientLines(ing ?? []).join("\n");
 
 export default function MaaltiderClient() {
   const [supabase] = useState(() => createClient());
@@ -39,7 +40,10 @@ export default function MaaltiderClient() {
         .eq("household_id", household.id).order("times_used", { ascending: false }),
     ]);
     if (uke.error || retter.error) { setIkkeHentet(true); return; }
-    setMiddager(uke.data as Middag[]); setOppskrifter(retter.data as unknown as Oppskrift[]); setIkkeHentet(false); setLaster(false);
+    setMiddager(uke.data as Middag[]);
+    // Leses på nytt, så oppskrifter hentet før importen ble ryddet også får «1 stk løk» og ikke varen «stk. løk»
+    setOppskrifter((retter.data as unknown as Oppskrift[]).map((r) => ({ ...r, ingredients: lesIngredienser(somTekst(r.ingredients)) })));
+    setIkkeHentet(false); setLaster(false);
   }, [supabase, household.id, manMs]);
   useEffect(() => { hentUke(); }, [hentUke]);
   useFerskt(hentUke);
@@ -112,7 +116,7 @@ export default function MaaltiderClient() {
   const [sok, setSok] = useState("");
   function rediger(x: Oppskrift | null) {
     setFeil(null); setVis(null); setSkjema({ id: x?.id ?? null });
-    setO(x ? { title: x.title, body: x.body ?? "", url: x.url ?? "", image_url: x.image_url, servings: x.servings ? String(x.servings) : "", tid: x.total_time_minutes ? String(x.total_time_minutes) : "", ingredients: [...(x.ingredients ?? [])] } : TOM);
+    setO(x ? { title: x.title, body: x.body ?? "", url: x.url ?? "", image_url: x.image_url, servings: x.servings ? String(x.servings) : "", tid: x.total_time_minutes ? String(x.total_time_minutes) : "", ingredienser: somTekst(x.ingredients) } : TOM);
   }
   async function hentFraLenke() {
     setHenter(true); setFeil(null);
@@ -121,12 +125,13 @@ export default function MaaltiderClient() {
       const d = await svar.json();
       if (!svar.ok) { setFeil(d?.error === "no_structured_data" ? "Siden har ikke oppskriften i et format vi kan lese. Skriv den inn under. Lenken er lagret." : d?.error ?? "Fikk ikke hentet oppskriften."); return; }
       const r = d.recipe;
-      setO((x) => ({ ...x, title: r.title ?? x.title, body: r.body ?? "", image_url: r.image_url ?? null, servings: r.servings ? String(r.servings) : "", tid: r.total_time_minutes ? String(r.total_time_minutes) : "", ingredients: r.ingredients ?? [] }));
+      setO((x) => ({ ...x, title: r.title ?? x.title, body: r.body ?? "", image_url: r.image_url ?? null, servings: r.servings ? String(r.servings) : "", tid: r.total_time_minutes ? String(r.total_time_minutes) : "", ingredienser: somTekst(r.ingredients) }));
+      if (!r.ingredients?.length || !r.body) setFeil(`Fant ikke ${!r.ingredients?.length && !r.body ? "ingrediensene og framgangsmåten" : r.body ? "ingrediensene" : "framgangsmåten"} på siden. Skriv det inn under.`);
     } catch { setFeil("Fikk ikke hentet oppskriften. Sjekk lenken og prøv igjen."); } finally { setHenter(false); }
   }
   async function lagreOppskrift(e: React.FormEvent) {
     e.preventDefault();
-    const felt = { household_id: household.id, title: o.title.trim(), body: o.body.trim() || null, url: o.url.trim() || null, image_url: o.image_url, servings: Number(o.servings) || null, total_time_minutes: Number(o.tid) || null, ingredients: o.ingredients.filter((i) => i.name.trim()) };
+    const felt = { household_id: household.id, title: o.title.trim(), body: o.body.trim() || null, url: o.url.trim() || null, image_url: o.image_url, servings: Number(o.servings) || null, total_time_minutes: Number(o.tid) || null, ingredients: lesIngredienser(o.ingredienser) };
     const { data, error } = skjema!.id
       ? await supabase.from("recipes").update(felt).eq("id", skjema!.id).select().single()
       : await supabase.from("recipes").insert({ ...felt, times_used: 0 }).select().single();
@@ -139,7 +144,6 @@ export default function MaaltiderClient() {
     if (error) { setFeil("Oppskriften ble ikke slettet. Prøv igjen."); return; }
     setOppskrifter((alle) => alle.filter((y) => y.id !== x.id)); setVis(null);
   }
-  const ing = (i: number, d: Partial<Ingredient>) => setO((x) => ({ ...x, ingredients: x.ingredients.map((y, n) => (n === i ? { ...y, ...d } : y)) }));
   const treff = oppskrifter.filter((x) => x.title.toLowerCase().includes(sok.trim().toLowerCase()));
   const idag = isoDag(new Date());
 
@@ -231,17 +235,8 @@ export default function MaaltiderClient() {
             <label className="flex-1"><Merke>Porsjoner</Merke><input inputMode="numeric" className="felt" value={o.servings} onChange={(e) => setO({ ...o, servings: e.target.value.replace(/\D/g, "") })} /></label>
             <label className="flex-1"><Merke>Minutter</Merke><input inputMode="numeric" className="felt" value={o.tid} onChange={(e) => setO({ ...o, tid: e.target.value.replace(/\D/g, "") })} /></label>
           </div>
-          <div><Merke>Ingredienser</Merke>
-            <div className="space-y-2">{o.ingredients.map((x, i) => (
-              <div key={i} className="flex gap-1.5">
-                <input aria-label="Mengde" className="felt !w-[64px] !px-2" placeholder="2" value={x.amount ?? ""} onChange={(e) => ing(i, { amount: e.target.value })} />
-                <input aria-label="Enhet" className="felt !w-[58px] !px-2" placeholder="dl" value={x.unit ?? ""} onChange={(e) => ing(i, { unit: e.target.value })} />
-                <input aria-label="Ingrediens" className="felt !px-2" placeholder="melk" value={x.name} onChange={(e) => ing(i, { name: e.target.value })} />
-                <button type="button" aria-label="Fjern ingrediensen" onClick={() => setO({ ...o, ingredients: o.ingredients.filter((_, n) => n !== i) })} className="flex w-9 flex-shrink-0 items-center justify-center"><X size={19} /></button>
-              </div>))}</div>
-            <button type="button" className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 font-semibold" onClick={() => setO({ ...o, ingredients: [...o.ingredients, { name: "", amount: "", unit: "" }] })}><Plus size={19} strokeWidth={2.6} />Legg til en ingrediens</button>
-          </div>
-          <label className="block"><Merke>Slik gjør du</Merke><textarea rows={5} className="felt" value={o.body} onChange={(e) => setO({ ...o, body: e.target.value })} /></label>
+          <label className="block"><Merke>Ingredienser, én på hver linje</Merke><VoksendeFelt rader={5} placeholder={"For eksempel:\n400 g kjøttdeig\n1 stk løk"} verdi={o.ingredienser} onEndre={(ingredienser) => setO({ ...o, ingredienser })} /></label>
+          <label className="block"><Merke>Slik gjør du</Merke><VoksendeFelt rader={5} verdi={o.body} onEndre={(body) => setO({ ...o, body })} /></label>
           <button className="knapp w-full" disabled={!o.title.trim()}>Lagre oppskriften</button>
         </form>
       </Ark>

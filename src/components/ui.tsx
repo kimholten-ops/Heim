@@ -165,6 +165,17 @@ export function Ark({ apent, onLukk, tittel, children }: { apent: boolean; onLuk
   );
 }
 
+/** Et skrivefelt som er så høyt som teksten, så man ser alt uten å rulle inne i feltet. */
+export function VoksendeFelt({ verdi, onEndre, rader, placeholder }: { verdi: string; onEndre: (v: string) => void; rader: number; placeholder?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto"; el.style.height = `${el.scrollHeight + 4}px`;
+  }, [verdi]);
+  return <textarea ref={ref} rows={rader} className="felt resize-none overflow-hidden leading-relaxed" placeholder={placeholder} value={verdi} onChange={(e) => onEndre(e.target.value)} />;
+}
+
 export function Merke({ children }: { children: React.ReactNode }) {
   return <p className="mb-1.5 font-semibold">{children}</p>;
 }

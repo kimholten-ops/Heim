@@ -1,13 +1,14 @@
 // Tolker oppskrifter fra HTML (JSON-LD og Microdata). Rene funksjoner uten nettkall,
 // flyttet ut av /api/recipe-import så de kan testes.
 
-export type ImportedIngredient = { name: string; amount?: string; unit?: string };
+import { lesIngrediens, type Ingredient } from "@/lib/ingredients";
+
 export type ImportedRecipe = {
   title: string;
   image_url: string | null;
   servings: number | null;
   total_time_minutes: number | null;
-  ingredients: ImportedIngredient[];
+  ingredients: Ingredient[];
   body: string | null;
 };
 
@@ -48,10 +49,27 @@ export function findRecipeNode(blocks: unknown[]): Record<string, unknown> | nul
   return found;
 }
 
+const TEGN: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", aelig: "æ", oslash: "ø", aring: "å", AElig: "Æ", Oslash: "Ø", Aring: "Å", frac12: "½", frac14: "¼", frac34: "¾", ndash: "–", deg: "°", eacute: "é" };
+/** Noen sider legger HTML eller stjerner for fet skrift inn i teksten. */
+export function renTekst(t: string): string {
+  return t.replace(/<\/?(?:b|i|u|em|strong|span|a)\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ").replace(/\*\*/g, "")
+    .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (hele, tall, hex, navn) => (navn ? TEGN[navn] ?? hele : String.fromCodePoint(Math.min(0x10ffff, tall ? Number(tall) : parseInt(hex, 16)))))
+    .replace(/\s+/g, " ").trim();
+}
+/** «KJAPP SUPPE» blir «Kjapp suppe». */
+const utenRop = (t: string) => (t.length > 3 && t === t.toUpperCase() && t !== t.toLowerCase() ? t[0] + t.slice(1).toLowerCase() : t);
+
+/** Tid skrevet for folk: «ca. 45 minutter», «1 1/2 time + hviletid». */
+function tidITekst(t: string): number | null {
+  const time = /(?:(\d+(?:[.,]\d+)?)\s*(1\/2|½)?|(1\/2|½))\s*(?:timer|time|t)(?![\p{L}])/iu.exec(t.replace(/^(\D*)1\/2/, "$1½")), min = /(\d+)\s*min/i.exec(t);
+  const total = (time ? Number((time[1] ?? "0").replace(",", ".")) * 60 + (time[2] || time[3] ? 30 : 0) : 0) + (min ? Number(min[1]) : 0);
+  return total > 0 ? Math.round(total) : null;
+}
+
 export function parseDurationMinutes(iso: unknown): number | null {
   if (typeof iso !== "string") return null;
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/.exec(iso);
-  if (!m) return null;
+  if (!m) return tidITekst(iso);
   const days = Number(m[1] ?? 0), hours = Number(m[2] ?? 0), mins = Number(m[3] ?? 0);
   const total = days * 1440 + hours * 60 + mins;
   return total > 0 ? total : null;
@@ -95,22 +113,7 @@ export function extractInstructionSteps(ri: unknown): string[] {
     }
   }
   visit(ri);
-  return steps.filter(Boolean);
-}
-
-const UNIT_WORDS = new Set(["g", "kg", "ml", "dl", "l", "ss", "ts", "stk", "boks", "bokser", "pk", "pakke", "fedd", "never", "klype", "kopp", "kopper"]);
-
-export function splitIngredient(raw: string): ImportedIngredient {
-  const trimmed = raw.trim();
-  const m = /^([\d/.,]+(?:\s*-\s*[\d/.,]+)?)\s+([a-zA-ZæøåÆØÅ.]+)?\s*(.*)$/.exec(trimmed);
-  if (m) {
-    const [, amount, unitRaw, rest] = m;
-    const unitMatches = unitRaw && UNIT_WORDS.has(unitRaw.toLowerCase());
-    const unit = unitMatches ? unitRaw : undefined;
-    const name = (unitMatches ? rest : [unitRaw, rest].filter(Boolean).join(" ")).trim();
-    if (name) return { name, amount: amount.trim(), unit };
-  }
-  return { name: trimmed };
+  return steps.map(renTekst).filter(Boolean);
 }
 
 export function stepsToBody(steps: string[]): string | null {
@@ -118,14 +121,16 @@ export function stepsToBody(steps: string[]): string | null {
 }
 
 export function mapRecipeNode(node: Record<string, unknown>): ImportedRecipe {
-  const title = typeof node.name === "string" && node.name.trim() ? node.name.trim() : "Uten tittel";
+  const title = typeof node.name === "string" && node.name.trim() ? utenRop(renTekst(node.name)) : "Uten tittel";
   const image_url = extractImageUrl(node.image);
   const servings = parseServings(node.recipeYield);
   const totalTime = parseDurationMinutes(node.totalTime);
   const cookPrep = (parseDurationMinutes(node.prepTime) ?? 0) + (parseDurationMinutes(node.cookTime) ?? 0);
   const total_time_minutes = totalTime ?? (cookPrep > 0 ? cookPrep : null);
-  const rawIngredients = Array.isArray(node.recipeIngredient) ? (node.recipeIngredient as unknown[]) : [];
-  const ingredients = rawIngredients.filter((i): i is string => typeof i === "string").map(splitIngredient);
+  // Vanligvis en liste. Noen sider skriver alt i én tekst med komma mellom, uten mengder.
+  const raa = node.recipeIngredient;
+  const linjer = Array.isArray(raa) ? raa.filter((i): i is string => typeof i === "string") : typeof raa === "string" ? raa.split(/\n|,\s+/) : [];
+  const ingredients = linjer.map((i) => lesIngrediens(renTekst(i))).filter((i) => i.name);
   const body = stepsToBody(extractInstructionSteps(node.recipeInstructions));
   return { title, image_url, servings, total_time_minutes, ingredients, body };
 }
@@ -176,7 +181,7 @@ export function extractMicrodataRecipe(html: string): ImportedRecipe | null {
   if (!hasRecipeMicrodata(html)) return null;
 
   const names = extractItemPropValues(html, "name");
-  const title = names[0]?.trim() || "Uten tittel";
+  const title = utenRop(renTekst(names[0] ?? "")) || "Uten tittel";
   const image_url = extractItemPropValues(html, "image")[0] ?? null;
 
   const yields = extractItemPropValues(html, "recipeYield");
@@ -190,8 +195,8 @@ export function extractMicrodataRecipe(html: string): ImportedRecipe | null {
     + (cookTimes.length ? parseDurationMinutes(cookTimes[0]) ?? 0 : 0);
   const total_time_minutes = totalTime ?? (cookPrep > 0 ? cookPrep : null);
 
-  const ingredients = extractItemPropValues(html, "recipeIngredient").map(splitIngredient);
-  const steps = extractItemPropValues(html, "recipeInstructions");
+  const ingredients = extractItemPropValues(html, "recipeIngredient").map((i) => lesIngrediens(renTekst(i))).filter((i) => i.name);
+  const steps = extractItemPropValues(html, "recipeInstructions").map(renTekst);
   const body = stepsToBody(steps);
 
   if (ingredients.length === 0 && !body) return null;
