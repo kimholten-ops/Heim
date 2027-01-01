@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatAmountNumber, ingredientLines, mergeIngredients, parseAmountNumber } from "@/lib/ingredients";
+import { MIDDAGER } from "./demofamilie";
+
+test("like varer fra to middager blir én linje", () => {
+  const alle = MIDDAGER.flatMap((m) => m.ingredienser);
+  assert.deepEqual(ingredientLines(mergeIngredients(alle)), [
+    "600 g Torsk", "9,5 dl Melk", "200 g Makaroni", "4 stk Egg", "Salt",
+  ]);
+});
+
+test("mengder", () => {
+  assert.equal(parseAmountNumber("2"), 2);
+  assert.equal(parseAmountNumber("2,5"), 2.5);
+  assert.equal(parseAmountNumber("2.5"), 2.5);
+  assert.equal(parseAmountNumber("litt"), null);
+  assert.equal(parseAmountNumber(undefined), null);
+  assert.equal(formatAmountNumber(1.005 + 1), "2,01");
+});
+
+test("ukjent mengde vises som den er skrevet", () => {
+  const ut = mergeIngredients([{ name: "Salt", amount: "litt" }, { name: "salt", amount: "1", unit: "" }]);
+  assert.deepEqual(ut, [{ name: "Salt", unit: undefined, amount: "litt + 1" }]);
+});

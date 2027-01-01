@@ -2,40 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Heim design tokens ────────────────────────────────────────────── */
+/* Heim: linosnitt i én mørk farge på fire dempede. Fargene ble valgt 1. januar 2027: champagne, gul, rosa og brun.
+   Primstaven hadde to sider og ble snudd to ganger i året. Appen gjør det samme: rosa og gul bytter plass
+   (src/lib/sesong.ts). Tegnene står alltid mørke på lyst. */
 :root {
-  /* Fluid spacing — scales between short and tall screens */
-  --section-gap:  clamp(10px, 2.2vh, 22px);
-  --card-py:      clamp(10px, 1.6vh, 14px);
-  --header-pt:    clamp(8px,  1.5vh, 14px);
-  --chip-gap:     clamp(10px, 1.8vh, 18px);
-  /* Fluid type */
-  --heading-size: clamp(20px, 5.5vw, 27px);
-  --body-size:    clamp(13px, 3.5vw, 15px);
-  --background:   #f5f6f8;
-  --surface:      #ffffff;
-  --surface-2:    #eef0f4;
-  --foreground:   #14161c;
-  --text-2:       #5b626d;
-  --text-3:       #99a0ac;
-  --border:       #e8eaef;
-  --accent:       #12936b;
-  --accent-weak:  #e7f4ee;
-  --radius:       18px;
-  --shadow-card:  0 1px 2px rgba(20,22,28,.04), 0 2px 8px rgba(20,22,28,.05);
-
-  /* Member spot-colours */
-  --m-teal:   #0d9488;
-  --m-amber:  #f59e0b;
-  --m-violet: #7c5cff;
-  --m-coral:  #f97316;
+  --blekk:    #2e1f18;   /* tekst, tegn og knapper */
+  --blekk-2:  #5c473b;   /* tekst nummer to */
+  --papir:    #fffaf1;   /* en lysere champagne, så tegnene står tydelig */
+  --ark:      #ffffff;   /* felt, meny og ark */
+  --felt:     #f7e6ca;
+  --strek:    #ad9c8e;
+  --plate:    #f7e6ca;   /* middagen */
+  --hast:     #9c1f17;
 }
+:root, [data-side="vinter"] { --stav: #d9bbb0; --lys: #e8d59e; }   /* uka, og det som gjelder nå */
+[data-side="sommer"]        { --stav: #e8d59e; --lys: #d9bbb0; }
 
 @layer base {
   * { box-sizing: border-box; margin: 0; }
-  body {
-    background-color: var(--background);
-    color: var(--foreground);
-    -webkit-font-smoothing: antialiased;
-  }
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--papir); color: var(--blekk); -webkit-font-smoothing: antialiased; font-size: 16px; line-height: 1.4; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--lys); outline-offset: 2px; box-shadow: 0 0 0 2px var(--blekk); }
+}
+
+@layer components {
+  /* Et utskåret tegn. Fargen følger teksten rundt. */
+  .tegn { display: block; flex-shrink: 0; background: currentColor; -webkit-mask: var(--tegn) center / contain no-repeat; mask: var(--tegn) center / contain no-repeat; }
+  .knapp { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 3px; background: var(--blekk); color: var(--ark); font-weight: 600; text-align: center; }
+  .knapp:disabled { opacity: .45; }
+  .knapp-lett { background: transparent; color: var(--blekk); box-shadow: inset 0 0 0 2px var(--blekk); }
+  .felt { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 3px; border: 2px solid var(--strek); background: #fff; outline-offset: 0; }
+  .felt::placeholder { color: var(--blekk-2); opacity: 1; }
+  .felt:focus { border-color: var(--blekk); outline: none; box-shadow: none; }
+  /* Det som gjelder nå: farge og en mørk kant, så det synes uten fargesyn også */
+  .naa { background: var(--lys); box-shadow: inset 7px 0 0 var(--blekk); }
+  .naa-topp { background: var(--lys); box-shadow: inset 0 5px 0 var(--blekk); }
+  /* Kuttet i kanten på staven: ett hakk for hver dag */
+  .hakk { -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg); }
+}
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes trykk { from { transform: scale(.6) rotate(-8deg); } to { transform: none; } }
+  .trykk { animation: trykk .16s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes opp { from { transform: translateY(24px); } to { transform: none; } }
+  .ark-opp { animation: opp .18s ease-out; }
 }

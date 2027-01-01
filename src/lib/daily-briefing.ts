@@ -1,4 +1,4 @@
-// Malbasert dagens-briefing — ingen AI, ingen eksternt kall. Ren funksjon som
+// Malbasert dagens-briefing uten eksterne kall. Ren funksjon som
 // settes sammen av det som uansett lastes på Hjem-skjermen (events/todos/meal).
 
 export type BriefingEvent = { title: string; start_at: string; all_day: boolean };

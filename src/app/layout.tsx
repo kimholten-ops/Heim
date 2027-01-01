@@ -1,23 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Familjen_Grotesk } from "next/font/google";
+import { side } from "@/lib/sesong";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const familjen = Familjen_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-familjen", display: "swap" });
 
 const BASE_URL = "https://heim-virid.vercel.app";
 
 export const viewport: Viewport = {
-  themeColor: "#12936b",
+  themeColor: "#fffaf1",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
-  title: { default: "Heim — familiekalender, handleliste og gjøremål. Gratis.", template: "%s | Heim" },
-  description: "Norsk familieapp med delt kalender, handlelister og gjøremål i sanntid. Moderne design, ingen annonser, helt gratis.",
+  title: { default: "Heim: familiens avtaler, middager og handleliste", template: "%s | Heim" },
+  description: "Felles kalender, middager, handleliste og gjøremål for familien. Med et tegn for alt som skjer, så også de minste kan følge dagen. Gratis og uten reklame.",
   manifest: "/manifest.json",
   metadataBase: new URL(BASE_URL),
 
@@ -36,12 +36,12 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Heim",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
 
   openGraph: {
-    title: "Heim — familiekalender, handleliste og gjøremål. Gratis.",
-    description: "Norsk familieapp med delt kalender, handlelister og gjøremål i sanntid. Moderne design, ingen annonser, helt gratis.",
+    title: "Heim: familiens avtaler, middager og handleliste",
+    description: "Felles kalender, middager, handleliste og gjøremål for familien. Med et tegn for alt som skjer, så også de minste kan følge dagen. Gratis og uten reklame.",
     url: BASE_URL,
     siteName: "Heim",
     locale: "no_NO",
@@ -50,17 +50,21 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: "Heim — familiekalender, handleliste og gjøremål. Gratis.",
-    description: "Norsk familieapp med delt kalender, handlelister og gjøremål i sanntid. Moderne design, ingen annonser, helt gratis.",
+    title: "Heim: familiens avtaler, middager og handleliste",
+    description: "Felles kalender, middager, handleliste og gjøremål for familien. Med et tegn for alt som skjer, så også de minste kan følge dagen. Gratis og uten reklame.",
     images: ["/heim-512.png"],
   },
   robots: { index: true, follow: true },
 };
 
+// Siden bygges på forhånd, så riktig side av staven settes i nettleseren før noe tegnes.
+const SNU = `(function(){var d=new Date(),n=(d.getMonth()+1)*100+d.getDate();document.documentElement.dataset.side=n>=414&&n<1014?"sommer":"vinter"})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="no" className={geist.variable}>
-      <body style={{ fontFamily: 'var(--font-geist), -apple-system, "SF Pro Text", system-ui, sans-serif' }}>
+    <html lang="nb" data-side={side()} className={familjen.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: SNU }} /></head>
+      <body className="font-sans">
         {children}
         <SpeedInsights />
       </body>
