@@ -1,22 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, MapPin, Plus, Repeat, Rss } from "lucide-react";
+import { CalendarSearch, ChevronLeft, ChevronRight, MapPin, Plus, Repeat, Rss } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useHousehold } from "@/components/HouseholdContext";
-import { Ark, FolkFilter, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
-import { Tegn, TegnFor } from "@/components/tegn";
+import { useHousehold, type Member } from "@/components/HouseholdContext";
+import { Ark, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
+import { TegnFor } from "@/components/tegn";
 import Avtalerad from "@/components/Avtalerad";
 import AvtaleSkjema from "./AvtaleSkjema";
-import Ukestav from "@/components/Ukestav";
+import Agenda, { IkkeHentet, type AgendaStyring } from "./Agenda";
+import Maaned from "./Maaned";
 import { dagsnavn, fraIso, isoDag, klokke, mandag, plussDager, startAvDag, stor, ukenummer } from "@/lib/dato";
-import { hentHendelser, paaDag, type Hendelse } from "@/lib/hendelser";
+import { provHendelser, type Hendelse } from "@/lib/hendelser";
+import { perDag } from "@/lib/kalender";
 import { fornavn } from "@/lib/folk";
-import { tegnFor } from "@/lib/tegn";
 import { cn } from "@/lib/utils";
 
 export const GJENTAS: Record<string, string> = { daily: "hver dag", weekly: "hver uke", biweekly: "annenhver uke", monthly: "hver måned", yearly: "hvert år" };
+type Visning = "agenda" | "maaned";
+const HUSK = "heim-kalender";
+
+/** Se bare én eller noen få. Bokstavene er de samme som på avtalene. */
+function Hvem({ folk, valgt, onEndre }: { folk: Member[]; valgt: string[]; onEndre: (ids: string[]) => void }) {
+  if (folk.length < 2) return null;
+  return (
+    <div role="group" aria-label="Vis bare for" className="scrollbar-none -my-1 flex min-w-0 overflow-x-auto py-1">
+      {folk.map((p) => {
+        const paa = valgt.includes(p.id);
+        return (
+          <button key={p.id} type="button" aria-pressed={paa} aria-label={fornavn(p.name)} title={fornavn(p.name)} onClick={() => onEndre(paa ? valgt.filter((x) => x !== p.id) : [...valgt, p.id])}
+            className={cn("flex h-11 w-[42px] flex-shrink-0 items-center justify-center", valgt.length > 0 && !paa && "opacity-35")}><Stempel person={p} size={32} /></button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function KalenderClient() {
   const [supabase] = useState(() => createClient());
@@ -24,118 +43,91 @@ export default function KalenderClient() {
   const gjest = myHouseholdRole === "gjest";
   const fraLenke = useSearchParams().get("dag");
 
-  const [visning, setVisning] = useState<"uke" | "maaned">("uke");
+  const [visning, setVisning] = useState<Visning>("agenda");
   const [dag, setDag] = useState(() => startAvDag(fraLenke && /^\d{4}-\d{2}-\d{2}$/.test(fraLenke) ? fraIso(fraLenke) : new Date()));
+  const [start, setStart] = useState(dag);   // der agendaen åpnes
+  const [topp, setTopp] = useState(() => isoDag(dag));   // dagen agendaen viser øverst nå
   const [hvem, setHvem] = useState<string[]>([]);
-  const [hendelser, setHendelser] = useState<Hendelse[]>([]);
-  const [laster, setLaster] = useState(true);
+  const [versjon, setVersjon] = useState(0);
+  const [maaned, setMaaned] = useState<{ fraMs: number; hendelser: Hendelse[] | null } | null>(null);
   const [skjema, setSkjema] = useState<{ dag: string; hendelse: Hendelse | null } | null>(null);
   const [vis, setVis] = useState<Hendelse | null>(null);
+  const agenda = useRef<AgendaStyring>(null);
 
-  const man = mandag(dag);
-  const fra = visning === "uke" ? man : mandag(new Date(dag.getFullYear(), dag.getMonth(), 1));
-  const antallDager = visning === "uke" ? 7 : 42;
-  const fraMs = fra.getTime();
-
-  const hent = useCallback(async () => {
-    const f = new Date(fraMs);
-    setHendelser(await hentHendelser(supabase, household.id, f, new Date(plussDager(f, antallDager).getTime() - 1)));
-    setLaster(false);
-  }, [supabase, household.id, fraMs, antallDager]);
-  useEffect(() => { hent(); }, [hent]);
-
-  const mine = hendelser.filter((h) => !hvem.length || !h.event_members.length || h.event_members.some((m) => hvem.includes(m.member_id)));
-  const bla = (n: number) => setDag((d) => (visning === "uke" ? plussDager(d, 7 * n) : new Date(d.getFullYear(), d.getMonth() + n, 1)));
-  const idag = isoDag(new Date());
-
-  // Uka vi er i, begynner med i dag. Dagene som har vært, ligger bak en knapp.
-  const dager = Array.from({ length: 7 }, (_, i) => plussDager(man, i));
-  const tidligere = dager.some((d) => isoDag(d) === idag) ? dager.filter((d) => isoDag(d) < idag) : [];
-  const valgtIso = isoDag(dag);
-  const [visTidligere, setVisTidligere] = useState(valgtIso < idag);
-  function gaaTil(d: Date) {
-    setDag(d);
-    if (isoDag(d) < idag) setVisTidligere(true);
-    setTimeout(() => document.getElementById(`dag-${isoDag(d)}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  useEffect(() => { try { if (!fraLenke && localStorage.getItem(HUSK) === "maaned") setVisning("maaned"); } catch { /* da brukes agendaen */ } }, [fraLenke]);
+  function bytt(v: Visning) {
+    if (v === visning) return;
+    if (v === "agenda") { setStart(dag); setTopp(isoDag(dag)); } else setDag(fraIso(topp));
+    setVisning(v); window.scrollTo(0, 0);
+    try { localStorage.setItem(HUSK, v); } catch { /* huskes ikke, og det er greit */ }
   }
-  const forst = useRef(true);
+
+  const vises = useCallback((h: Hendelse) => !hvem.length || !h.event_members.length || h.event_members.some((m) => hvem.includes(m.member_id)), [hvem]);
+  const idag = isoDag(new Date());
+  const igjen = useCallback(() => setVersjon((n) => n + 1), []);
+
+  // Måneden: bare ukene som trengs
+  const forste = new Date(dag.getFullYear(), dag.getMonth(), 1), fra = mandag(forste), fraMs = fra.getTime();
+  const uker = Math.ceil((Math.round((new Date(dag.getFullYear(), dag.getMonth() + 1, 1).getTime() - fraMs) / 86_400_000)) / 7);
   useEffect(() => {
-    if (laster || !forst.current) return;
-    forst.current = false;
-    if (fraLenke && fraLenke !== idag) document.getElementById(`dag-${fraLenke}`)?.scrollIntoView({ block: "start" });
-  }, [laster, fraLenke, idag]);
+    if (visning !== "maaned") return;
+    let med = true;
+    const f = new Date(fraMs);
+    provHendelser(supabase, household.id, f, new Date(plussDager(f, 7 * uker).getTime() - 1)).then((hendelser) => { if (med) setMaaned({ fraMs, hendelser }); });
+    return () => { med = false; };
+  }, [supabase, household.id, visning, fraMs, uker, versjon]);
+  const mine = useMemo(() => (maaned?.fraMs === fraMs ? maaned.hendelser ?? [] : []).filter(vises), [maaned, fraMs, vises]);
+  const fordelt = useMemo(() => perDag(mine, new Date(fraMs), 7 * uker), [mine, fraMs, uker]);
+  const bla = (n: number) => { const d = new Date(dag.getFullYear(), dag.getMonth() + n, 1); setDag(isoDag(d).slice(0, 7) === idag.slice(0, 7) ? startAvDag(new Date()) : d); };
+  const dagens = fordelt.get(isoDag(dag)) ?? [];
 
   async function slett(h: Hendelse) {
     if (!confirm(h.recurrence === "none" ? `Slette «${h.title}»?` : `Slette «${h.title}»? Den gjentas ${GJENTAS[h.recurrence]}, og alle gangene blir borte.`)) return;
     await supabase.from("events").delete().eq("id", h.id);
-    setVis(null); hent();
+    setVis(null); igjen();
   }
 
-  const overskrift = visning === "uke" ? `Uke ${ukenummer(man)}` : stor(dag.toLocaleDateString("nb-NO", { month: "long" }));
-  const under = visning === "uke"
-    ? `${man.toLocaleDateString("nb-NO", { day: "numeric", month: man.getMonth() === plussDager(man, 6).getMonth() ? undefined : "long" })}–${plussDager(man, 6).toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}`
-    : String(dag.getFullYear());
+  const vist = visning === "agenda" ? fraIso(topp) : dag;
+  const borte = visning === "agenda" ? topp !== idag : isoDag(dag) !== idag;
+  const tilIdag = () => { const n = startAvDag(new Date()); if (visning === "agenda") agenda.current?.gaaTil(n); else setDag(n); };
 
   return (
-    <div className="px-5">
-      <Topp tittel={overskrift} under={under}>
-        <IkonKnapp navn={visning === "uke" ? "Forrige uke" : "Forrige måned"} onClick={() => bla(-1)}><ChevronLeft size={28} strokeWidth={2.4} /></IkonKnapp>
-        <IkonKnapp navn={visning === "uke" ? "Neste uke" : "Neste måned"} onClick={() => bla(1)}><ChevronRight size={28} strokeWidth={2.4} /></IkonKnapp>
+    <div className="px-5 pb-16">
+      <Topp tittel={stor(vist.toLocaleDateString("nb-NO", { month: "long" }))} under={visning === "agenda" ? `${vist.getFullYear()}, uke ${ukenummer(vist)}` : String(vist.getFullYear())}>
+        {visning === "agenda" ? (
+          <label className="relative flex h-11 w-11 items-center justify-center rounded-kant focus-within:outline focus-within:outline-[3px] focus-within:outline-blekk" title="Gå til en dato">
+            <CalendarSearch size={25} strokeWidth={2.2} aria-hidden />
+            <input type="date" aria-label="Gå til en dato" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={topp} onChange={(e) => e.target.value && agenda.current?.gaaTil(fraIso(e.target.value))} />
+          </label>
+        ) : <>
+          <IkonKnapp navn="Forrige måned" onClick={() => bla(-1)}><ChevronLeft size={28} strokeWidth={2.4} /></IkonKnapp>
+          <IkonKnapp navn="Neste måned" onClick={() => bla(1)}><ChevronRight size={28} strokeWidth={2.4} /></IkonKnapp>
+        </>}
       </Topp>
 
-      {visning === "uke"
-        ? <div className="-mx-5"><Ukestav mandag={man} hendelser={mine} valgt={valgtIso} onVelg={gaaTil} /></div>
-        : (
-          <div className="-mx-5 bg-stav px-px pb-px">
-            <div className="grid grid-cols-7 py-2 text-center text-[14px] font-semibold">{["ma", "ti", "on", "to", "fr", "lø", "sø"].map((d) => <span key={d}>{d}</span>)}</div>
-            <div className="grid grid-cols-7 gap-px">
-              {Array.from({ length: 42 }, (_, i) => plussDager(fra, i)).map((d) => {
-                const iso = isoDag(d), dagens = paaDag(mine, d);
-                return (
-                  <button key={iso} type="button" onClick={() => { setDag(d); setVisning("uke"); }}
-                    aria-label={`${d.toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}, ${dagens.length} avtaler`}
-                    className={cn("flex h-[62px] flex-col items-center gap-1 pt-1.5 text-blekk", iso === idag ? "bg-lys" : d.getMonth() === dag.getMonth() ? "bg-ark" : "bg-felt text-blekk-2")}>
-                    <span className="text-[15px] font-bold leading-none tabular-nums">{d.getDate()}</span>
-                    {dagens[0] && <Tegn navn={tegnFor(dagens[0].title)} size={30} />}
-                    <span className="flex h-[5px] gap-[2px]">{dagens.slice(1, 5).map((h) => <span key={h.id + h.start_at} className="h-full w-[2.5px] bg-current" />)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-      <div className="mt-4 flex gap-2">
-        {(["uke", "maaned"] as const).map((v) => (
-          <button key={v} type="button" aria-pressed={visning === v} onClick={() => setVisning(v)}
-            className={cn("min-h-[44px] flex-1 rounded-kant font-semibold", visning === v ? "bg-blekk text-ark" : "bg-felt")}>{v === "uke" ? "Uke" : "Måned"}</button>
-        ))}
-        {!gjest && <button type="button" className="knapp flex-[1.4]" style={{ minHeight: 44 }} onClick={() => setSkjema({ dag: isoDag(visning === "uke" ? dag : new Date()), hendelse: null })}><Plus size={20} strokeWidth={2.8} />Ny avtale</button>}
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex flex-shrink-0 gap-1">
+          {([["agenda", "Agenda"], ["maaned", "Måned"]] as const).map(([v, navn]) => (
+            <button key={v} type="button" aria-pressed={visning === v} onClick={() => bytt(v)} className={cn("min-h-[44px] rounded-kant px-4 font-semibold", visning === v ? "bg-blekk text-ark" : "bg-felt")}>{navn}</button>
+          ))}
+        </div>
+        <Hvem folk={members} valgt={hvem} onEndre={setHvem} />
       </div>
 
-      <div className="mt-3"><FolkFilter folk={members} valgt={hvem} onEndre={setHvem} /></div>
+      {visning === "agenda"
+        ? <Agenda styring={agenda} start={start} vises={vises} versjon={versjon} gjest={gjest} onVis={setVis} onNy={(iso) => setSkjema({ dag: iso, hendelse: null })} onTopp={setTopp} />
+        : <>
+          <Maaned forste={forste} mandag={fra} uker={uker} hendelser={mine} fordelt={fordelt} valgt={isoDag(dag)} onVelg={setDag} onBla={bla} />
+          <section aria-live="polite" className="mt-4">
+            <h2 className="text-[19px] font-bold">{dagsnavn(dag)}</h2>
+            {maaned?.fraMs !== fraMs ? <Laster /> : !maaned.hendelser ? <IkkeHentet igjen={igjen} /> : dagens.length ? dagens.map((h) => <Avtalerad key={h.id + h.start_at} h={h} onClick={() => setVis(h)} />) : <p className="mt-1 text-blekk-2">Ingen avtaler.</p>}
+          </section>
+        </>}
 
-      {visning === "uke" && (laster ? <div className="mt-6"><Laster /></div> : (
-        <div className="mt-4">
-          {tidligere.length > 0 && !visTidligere && (
-            <button type="button" className="mb-2 min-h-[44px] font-semibold underline underline-offset-4" onClick={() => setVisTidligere(true)}>
-              {tidligere.length === 1 ? "Vis mandag" : `Vis mandag til ${tidligere.at(-1)!.toLocaleDateString("nb-NO", { weekday: "long" })}`}
-            </button>
-          )}
-          {dager.filter((d) => visTidligere || !tidligere.includes(d)).map((d) => {
-            const iso = isoDag(d), dagens = paaDag(mine, d);
-            return (
-              <section key={iso} id={`dag-${iso}`} className="scroll-mt-4 border-t-2 border-strek py-3">
-                <div className="flex items-center justify-between">
-                  <h2 className={cn("text-[18px] font-bold", iso < idag && "text-blekk-2")}>{dagsnavn(d)}</h2>
-                  {!gjest && <IkonKnapp navn={`Ny avtale ${dagsnavn(d).toLowerCase()}`} onClick={() => setSkjema({ dag: iso, hendelse: null })}><Plus size={22} strokeWidth={2.6} /></IkonKnapp>}
-                </div>
-                {dagens.map((h) => <Avtalerad key={h.id + h.start_at} h={h} onClick={() => setVis(h)} />)}
-              </section>
-            );
-          })}
-        </div>
-      ))}
+      <div className="pointer-events-none fixed inset-x-0 z-20 mx-auto flex max-w-[460px] items-end justify-end gap-2 px-4" style={{ bottom: "calc(92px + env(safe-area-inset-bottom, 0px))" }}>
+        {borte && <button type="button" onClick={tilIdag} className="knapp pointer-events-auto !min-h-[56px] border-2 border-blekk !bg-ark !text-blekk">I dag</button>}
+        {!gjest && <button type="button" aria-label="Ny avtale" title="Ny avtale" onClick={() => setSkjema({ dag: visning === "agenda" ? topp : isoDag(dag), hendelse: null })} className="knapp pointer-events-auto !min-h-[56px] w-[56px] !px-0"><Plus size={28} strokeWidth={2.8} /></button>}
+      </div>
 
       <Ark apent={!!vis} onLukk={() => setVis(null)} tittel={vis?.title ?? ""}>
         {vis && (
@@ -165,7 +157,7 @@ export default function KalenderClient() {
         )}
       </Ark>
 
-      {skjema && <AvtaleSkjema dag={skjema.dag} hendelse={skjema.hendelse} onLukk={() => setSkjema(null)} onLagret={() => { setSkjema(null); hent(); }} />}
+      {skjema && <AvtaleSkjema dag={skjema.dag} hendelse={skjema.hendelse} onLukk={() => setSkjema(null)} onLagret={() => { setSkjema(null); igjen(); }} />}
     </div>
   );
 }

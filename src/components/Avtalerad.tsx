@@ -21,7 +21,7 @@ export default function Avtalerad({ h, neste, onClick }: { h: Hendelse; neste?: 
       </span>
       <TegnFor tekst={h.title} size={50} />
       <span className="min-w-0 flex-1">
-        <span className="block text-[18px] font-semibold leading-snug">{h.title}</span>
+        <span className="block break-words text-[18px] font-semibold leading-snug">{h.title}</span>
         {(h.location || !h.all_day) && (
           <span className={cn("flex flex-wrap items-center gap-x-3 text-[15px]", neste ? "text-blekk" : "text-blekk-2")}>
             {!h.all_day && <span>til {klokke(h.end_at)}</span>}

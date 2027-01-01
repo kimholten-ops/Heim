@@ -44,6 +44,14 @@ avtale(man + 6, "Besøk hos farmor", "13:00", "16:00", [TURID, RAGNAR, PERNILLE,
 avtale(0, "Tannlege", "13:15", "14:00", [SANDER], "Tannklinikken");
 avtale(0, "Bursdag hos Ella", "17:00", "19:30", [PERNILLE], "Storgata 4");
 avtale(1, "Utedag i barnehagen", null, null, [SANDER]);
+// Ferier over flere dager, og dager der begge barna skal noe
+const ferie = (n, dager, title, folk) => { avtale(n, title, null, null, folk); db.events.at(-1).end_at = dag(n + dager - 1, "23:59:59").toISOString(); };
+ferie(man + 10, 9, "Vinterferie", [PERNILLE, SANDER]);
+ferie(man + 12, 3, "Hyttetur", [RAGNAR]);
+avtale(man + 7, "Håndballtrening", "16:00", "17:00", [PERNILLE], "Ugleskolen", "weekly");
+avtale(man + 7, "Håndballtrening", "16:00", "17:30", [SANDER], "Uglehallen", "weekly");
+avtale(man + 7, "Kjøre til trening", "15:30", "15:45", [TURID]);
+avtale(man + 8, "Vaskedag", "17:00", "18:00", [], null, "biweekly");
 const oppskrift = (title, min, ingredients, body) => { const r = { id: id(nr++), household_id: H, title, body, url: null, image_url: null, servings: 4, total_time_minutes: min, ingredients, times_used: 3, created_at: naa() }; db.recipes.push(r); return r.id; };
 const I = (amount, unit, name) => ({ amount, unit, name });
 const pannekaker = oppskrift("Pannekaker", 30, [I("5", "dl", "melk"), I("3", "dl", "hvetemel"), I("4", "", "egg"), I("1", "ts", "salt")], "1. Visp sammen melk, mel og salt.\n2. Ha i eggene, og la røra hvile.\n3. Stek i smør.");

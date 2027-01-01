@@ -38,6 +38,8 @@
   /* Det som gjelder nå: farge og en mørk kant, så det synes uten fargesyn også */
   .naa { background: var(--lys); box-shadow: inset 7px 0 0 var(--blekk); }
   .naa-topp { background: var(--lys); box-shadow: inset 0 5px 0 var(--blekk); }
+  /* Uka øverst i agendaen. Den følger med når man ruller. */
+  .klistret { position: sticky; top: 0; z-index: 20; background: var(--stav); }
   /* Kuttet i kanten på staven: ett hakk for hver dag */
   .hakk { -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg); }
 }
@@ -49,4 +51,9 @@
   .trykk { animation: trykk .16s cubic-bezier(.2, 1.4, .4, 1); }
   @keyframes opp { from { transform: translateY(24px); } to { transform: none; } }
   .ark-opp { animation: opp .18s ease-out; }
+}
+/* Fra hjemskjermen visker iPhone ut de øverste millimeterne under klokka. Innholdet holdes unna. */
+@media (display-mode: standalone) {
+  .skjerm { padding-top: 16px; }
+  .klistret { padding-top: 14px; }
 }

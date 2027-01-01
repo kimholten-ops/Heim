@@ -55,7 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <HouseholdProvider
       value={{ meName, myMemberId, myHouseholdRole, household: active, members: publicMembers, myHouseholds }}
     >
-      <div className="mx-auto min-h-[100dvh] max-w-[460px] overflow-x-clip pb-[130px]">{children}</div>
+      <div className="skjerm mx-auto min-h-[100dvh] max-w-[460px] overflow-x-clip pb-[130px]">{children}</div>
       <BottomNav />
     </HouseholdProvider>
   );

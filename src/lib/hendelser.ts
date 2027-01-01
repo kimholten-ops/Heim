@@ -13,27 +13,40 @@ export type Hendelse = Forekomst<HendelseRad>;
 
 const FELT = "id,title,start_at,end_at,all_day,location,recurrence,import_id,event_members(member_id)";
 
-/** Alle hendelser som berører tidsrommet, med gjentakelser regnet ut. */
-export async function hentHendelser(supabase: Db, householdId: string, fra: Date, til: Date): Promise<Hendelse[]> {
-  const [enkle, serier] = await Promise.all([
-    supabase.from("events").select(FELT).eq("household_id", householdId).eq("recurrence", "none")
-      .lte("start_at", til.toISOString()).gte("end_at", fra.toISOString()).order("start_at"),
-    supabase.from("events").select(FELT).eq("household_id", householdId).neq("recurrence", "none")
-      .lte("start_at", til.toISOString()),
+const SIDE = 1000;   // Supabase gir høyst så mange rader om gangen
+
+/** Alle hendelser som berører tidsrommet, med gjentakelser regnet ut. Null når de ikke lot seg hente, for det er ikke det samme som ingen avtaler. */
+export async function provHendelser(supabase: Db, householdId: string, fra: Date, til: Date): Promise<Hendelse[] | null> {
+  const enkle = async () => {
+    const alle: unknown[] = [];
+    for (let n = 0; ; n += SIDE) {
+      const { data, error } = await supabase.from("events").select(FELT).eq("household_id", householdId).eq("recurrence", "none")
+        .lte("start_at", til.toISOString()).gte("end_at", fra.toISOString()).order("start_at").order("id").range(n, n + SIDE - 1);
+      if (error || !data) return null;
+      alle.push(...data);
+      if (data.length < SIDE) return alle;
+    }
+  };
+  const [vanlige, serier] = await Promise.all([
+    enkle(),
+    supabase.from("events").select(FELT).eq("household_id", householdId).neq("recurrence", "none").lte("start_at", til.toISOString()),
   ]);
-  return forekomster([...(enkle.data ?? []), ...(serier.data ?? [])] as unknown as HendelseRad[], fra, til);
+  if (!vanlige || serier.error || !serier.data) return null;
+  return forekomster([...vanlige, ...serier.data] as unknown as HendelseRad[], fra, til);
 }
+export const hentHendelser = async (...a: Parameters<typeof provHendelser>): Promise<Hendelse[]> => (await provHendelser(...a)) ?? [];
 
 /** Siste dag hendelsen er på. Slutter den ved midnatt, er det dagen før. */
-const sisteDag = (h: Hendelse) => isoDag(new Date(Math.max(Date.parse(h.start_at), Date.parse(h.end_at) - 1)));
+export const sisteDag = (h: Hendelse) => isoDag(new Date(Math.max(Date.parse(h.start_at), Date.parse(h.end_at) - 1)));
 
 /** Hendelsene på én dag. En tur over flere dager vises alle dagene. Heldags først, så etter klokka. */
 export function paaDag(hendelser: Hendelse[], dag: Date): Hendelse[] {
   const d = isoDag(dag);
   return hendelser
     .filter((h) => isoDag(new Date(h.start_at)) <= d && sisteDag(h) >= d)
-    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+    .sort(rekkefolge);
 }
+export const rekkefolge = (a: Hendelse, b: Hendelse) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at);
 
 type NyHendelse = { title: string; date: string; startTime: string | null; endTime: string | null; location: string | null; members?: string[] };
 
