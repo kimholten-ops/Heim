@@ -8,7 +8,8 @@ import type { Database } from "@/types/supabase";
 //   - /api/varsler/send (0027): tidsplanen har ingen innlogget bruker, men må lese
 //     avtaler, gjøremål og middag for familiene som har slått på varsler. Hver familie
 //     hentes for seg og med egen household_id (src/lib/send-varsler.ts), og svaret
-//     fra ruta er bare to tall.
+//     fra ruta er bare tall. Den samme ruta henter kalendere med lenke (src/lib/calendar-import-sync.ts),
+//     og radene får household_id fra kalenderen de hører til.
 // ALDRI bruk denne klienten i noe som svarer en bruker med innhold — RLS er det eneste
 // som holder husholdninger adskilt i resten av appen, og denne klienten omgår den.
 //

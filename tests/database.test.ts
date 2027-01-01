@@ -166,3 +166,96 @@ test("samme gang varsles én gang, men neste uke er en ny gang", async () => {
     on conflict (member_id, type, ref_id, forekomst) do nothing returning id`, [hus, m.id, forekomst])).rows.length;
   assert.deepEqual([await legg("2027-02-01T17:30:00+01"), await legg("2027-02-01T17:30:00+01"), await legg("2027-02-08T17:30:00+01")], [1, 0, 1]);
 });
+
+// ---------- 0028 ----------
+const LAGRE = "select lagre_avtale($1, $2, '2027-02-01T16:00Z', '2027-02-01T17:00Z', false, 'Hallen', $3, $4, $5) id";
+const medlem = async (navn: string) => String((await som("Turid", "select id from members where household_id = $1 and name = $2", [hus, navn]))[0].id);
+
+test("den som har forlatt familien, kan inviteres tilbake", async () => {
+  await som("Ragnar", "select join_household($1)", [String((await som("Turid", "select create_invite(168, 'medlem') k"))[0].k)]);
+  assert.ok(await antall("Ragnar", "events") > 0);
+});
+
+test("alle valgene for gjentakelse kan lagres", async () => {
+  for (const r of ["none", "daily", "weekly", "biweekly", "monthly", "yearly"]) {
+    const [{ id }] = await som("Turid", LAGRE, [hus, `Gjentas ${r}`, r, [], null]);
+    await som("Turid", "delete from events where id = $1", [id]);
+  }
+  await nekter("Turid", LAGRE, [hus, "x", "av og til", [], null]);
+});
+
+test("avtalen og hvem den gjelder, lagres samlet eller ikke i det hele tatt", async () => {
+  const pernille = await medlem("Pernille"), ragnar = await medlem("Ragnar");
+  const [fremmed] = await som("Fremmed", "select id from members");
+  const finnes = async () => Number((await som("Turid", "select count(*) n from events where title like 'Kamp%'"))[0].n);
+  await nekter("Turid", LAGRE, [hus, "Kamp", "none", [pernille, fremmed.id], null]);
+  assert.equal(await finnes(), 0, "en person utenfor familien stopper hele lagringen");
+
+  const [{ id }] = await som("Turid", LAGRE, [hus, "Kamp", "none", [pernille, pernille], null]);
+  const folk = async () => (await som("Turid", "select member_id from event_members where event_id = $1 order by 1", [id])).map((r) => r.member_id);
+  assert.deepEqual(await folk(), [pernille]);
+  await som("Ragnar", LAGRE, [hus, "Kamp borte", "weekly", [ragnar], id]);
+  assert.deepEqual(await folk(), [ragnar]);
+  await nekter("Turid", LAGRE, [hus, "Kamp feil", "none", [fremmed.id], id]);
+  assert.deepEqual([(await som("Turid", "select title from events where id = $1", [id]))[0].title, await folk()], ["Kamp borte", [ragnar]], "en feil lar avtalen stå som før");
+
+  await nekter("Fremmed", LAGRE, [hus, "Kamp snik", "none", [], null]);
+  await nekter("Fremmed", LAGRE, [hus, "Kamp snik", "none", [], id]);
+  await nekter(null, LAGRE, [hus, "Kamp snik", "none", [], null]);
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("en kalender med lenke kan hentes flere ganger uten at avtalene dobles", async () => {
+  const [k] = await som("Turid", "insert into calendar_imports (household_id, label, source_url) values ($1, 'Skolen', 'https://example.com/a.ics') returning id", [hus]);
+  const hent = (tittel: string) => som("Turid", "insert into events (household_id, title, start_at, end_at, import_id, external_uid) values ($1, $2, now(), now(), $3, 'a1') on conflict (import_id, external_uid) do update set title = excluded.title", [hus, tittel, k.id]);
+  await hent("Planleggingsdag"); await hent("Planleggingsdag, ny dato");
+  assert.deepEqual((await som("Ragnar", "select title from events where import_id = $1", [k.id])).map((r) => r.title), ["Planleggingsdag, ny dato"]);
+  await nekter("Turid", LAGRE, [hus, "Endret her", "none", [], (await som("Turid", "select id from events where import_id = $1", [k.id]))[0].id]);
+  await som("Turid", "delete from calendar_imports where id = $1", [k.id]);
+  assert.equal((await som("Turid", "select 1 from events where import_id is not null")).length, 0);
+});
+
+test("åpne skjermer får én melding per lagring, og bare om egen familie", async () => {
+  const tx = async (navn: string) => (await som(navn, "select tx from endringer where household_id = $1", [hus]))[0]?.tx;
+  const foer = await tx("Turid");
+  await som("Ragnar", "insert into events (household_id, title, start_at, end_at) select $1, 'Mange ' || n, now(), now() from generate_series(1, 300) n", [hus]);
+  const etter = await tx("Solveig");   // gjesten følger også kalenderen
+  assert.ok(Number(etter) > Number(foer));
+  await som("Ragnar", "delete from events where title like 'Mange%'");
+  assert.ok(Number(await tx("Turid")) > Number(etter), "sletting meldes også");
+  assert.equal(await tx("Fremmed"), undefined);
+  assert.equal((await som(null, "select 1 from endringer")).length, 0);
+  await nekter("Turid", "insert into endringer (household_id) values ($1)", [hus]);
+  await nekter("Turid", "select meld_endring()");
+});
+
+test("en gjest kan fjernes, og har ingen bakvei inn igjen", async () => {
+  const gjestekode = String((await som("Turid", "select create_invite(168, 'gjest') k"))[0].k);
+  await som("Turid", "select create_invite(168, 'medlem')");
+  await som("Turid", "select create_calendar_feed('Heim-kalender')");
+  await som("Turid", "insert into calendar_imports (household_id, label, source_url) values ($1, 'Skolen', 'https://example.com/hemmelig.ics')", [hus]);
+  for (const t of ["household_invites", "calendar_feeds", "calendar_imports"]) {
+    assert.ok(await antall("Turid", t) > 0, t);
+    assert.equal(await antall("Solveig", t), 0, `gjesten ser ikke ${t}`);
+  }
+  await nekter("Solveig", "insert into calendar_feeds (household_id, token) values ($1, 'min-egen-bakvei-inn-i-kalenderen')", [hus]);
+  assert.ok(await antall("Solveig", "events") > 0);
+
+  const solveig = await medlem("Solveig");
+  const [{ id }] = await som("Turid", LAGRE, [hus, "Barnevakt", "none", [solveig], null]);
+  assert.equal((await som("Solveig", "delete from members where name = 'Turid' returning id")).length, 0, "gjesten kan ikke fjerne andre");
+  assert.equal((await som("Turid", "delete from members where id = $1 and household_role = 'gjest' returning id", [solveig])).length, 1);
+  for (const t of ["events", "event_members", "meals", "endringer", "households", "members"]) assert.equal(await antall("Solveig", t), 0, t);
+  assert.equal((await som("Turid", "select 1 from events where id = $1", [id])).length, 1, "avtalen blir stående");
+  await som("Solveig", "select join_household($1)", [gjestekode]);   // kan inviteres på nytt
+  assert.ok(await antall("Solveig", "events") > 0);
+});
+
+test("en hel familie kan slettes", async () => {
+  await som("Fremmed", "insert into events (household_id, title, start_at, end_at) select household_id, 'Noe', now(), now() from members");
+  const [{ h }] = await som("Fremmed", "select active_household_id h from profiles");
+  await db.query("delete from households where id = $1", [h]);
+  assert.equal(Number((await db.query<{ n: number }>("select count(*) n from endringer where household_id = $1", [h])).rows[0].n), 0);
+});
+
+test("0028 kan kjøres en gang til", async () => { await db.exec(readFileSync("supabase/migrations/0028_kalenderfeil.sql", "utf8")); });

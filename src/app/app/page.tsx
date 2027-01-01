@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { Del, Hake, Laster, Stempler, Tomt, Topp } from "@/components/ui";
+import { Del, Hake, IkkeHentet, Laster, Stempler, Tomt, Topp } from "@/components/ui";
 import { Tegn, TegnFor } from "@/components/tegn";
 import Avtalerad from "@/components/Avtalerad";
 import HurtigLinje from "@/components/HurtigLinje";
@@ -15,8 +15,9 @@ import Ukestav from "@/components/Ukestav";
 import VarselTips from "@/components/VarselTips";
 import { checkRotations } from "@/lib/rotations";
 import { isoDag, mandag, plussDager, startAvDag, stor } from "@/lib/dato";
-import { hentHendelser, paaDag, type Hendelse } from "@/lib/hendelser";
+import { paaDag, provHendelser, type Hendelse } from "@/lib/hendelser";
 import { fornavn } from "@/lib/folk";
+import { useFerskt } from "@/lib/ferskt";
 
 type Gjoremal = { id: string; title: string; due_date: string | null; assigned_to: string | null; completed: boolean };
 type Middag = { title: string | null; cook_id: string | null; recipes: { title: string } | { title: string }[] | null };
@@ -32,6 +33,7 @@ export default function IdagSide() {
   const [middag, setMiddag] = useState<Middag | null>(null);
   const [varer, setVarer] = useState(0);
   const [laster, setLaster] = useState(true);
+  const [feil, setFeil] = useState(false);
 
   const naa = new Date(), idag = isoDag(naa), man = mandag(naa);
 
@@ -39,12 +41,15 @@ export default function IdagSide() {
     const n = new Date(), i = isoDag(n), m = mandag(n);
     const slutt = new Date(Math.max(plussDager(m, 7).getTime(), plussDager(startAvDag(n), 2).getTime()) - 1);
     const [h, g, mid, l] = await Promise.all([
-      hentHendelser(supabase, household.id, m, slutt),
+      provHendelser(supabase, household.id, m, slutt),
       gjest ? null : supabase.from("todos").select("id,title,due_date,assigned_to,completed").eq("household_id", household.id)
         .eq("completed", false).lte("due_date", i).order("due_date"),
       supabase.from("meals").select("title,cook_id,recipes(title)").eq("household_id", household.id).eq("date", i).limit(1).maybeSingle(),
       gjest ? null : supabase.from("lists").select("list_items(done)").eq("household_id", household.id),
     ]);
+    // Noe lot seg ikke hente. Da blir det som alt vises stående, for tomt ville betydd at dere ikke har noe.
+    if (!h || g?.error || mid.error || l?.error) { setFeil(true); return; }
+    setFeil(false);
     setHendelser(h);
     setGjoremal((g?.data ?? []) as Gjoremal[]);
     setMiddag(mid.data as unknown as Middag | null);
@@ -58,6 +63,8 @@ export default function IdagSide() {
       if (!gjest) { await checkRotations(supabase, household.id); await hent(); }
     })();
   }, [hent, household.id, gjest, supabase]);
+
+  useFerskt(hent);
 
   async function kryss(t: Gjoremal) {
     const completed = !t.completed;
@@ -87,16 +94,18 @@ export default function IdagSide() {
       <VarselTips />
 
       <Del tittel="I dag" className="mt-6">
-        {laster ? <Laster /> : dagens.length ? dagens.map((h) => (
+        {feil && <IkkeHentet hva={laster ? "dagen" : "det siste"} igjen={hent} />}
+        {laster ? !feil && <Laster /> : dagens.length ? dagens.map((h) => (
           <Avtalerad key={h.id + h.start_at} h={h} neste={h === neste} onClick={() => router.push(`/app/kalender?dag=${idag}`)} />
         )) : <Tomt tegn="kopp">Ingen avtaler i dag.</Tomt>}
       </Del>
 
+      {!(laster && feil) && <>
       <Link href="/app/maaltider" className="-mx-5 mt-6 flex items-center gap-4 bg-plate px-5 py-4">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Middag</span>
-          <span className="mt-0.5 block text-[25px] font-bold leading-[1.1] tracking-[-0.01em]">{rett ?? "Ikke bestemt"}</span>
-          <span className="mt-1.5 block">{rett ? (kokk ? `${fornavn(kokk.name)} lager mat` : "Hvem lager mat?") : gjest ? "" : "Velg en rett"}</span>
+          <span className="mt-0.5 block text-[25px] font-bold leading-[1.1] tracking-[-0.01em]">{rett ?? (laster ? "\u00a0" : "Ikke bestemt")}</span>
+          <span className="mt-1.5 block">{laster ? "" : rett ? (kokk ? `${fornavn(kokk.name)} lager mat` : "Hvem lager mat?") : gjest ? "" : "Velg en rett"}</span>
         </span>
         <TegnFor tekst={rett ?? ""} slags="middag" size={104} />
       </Link>
@@ -119,7 +128,7 @@ export default function IdagSide() {
 
           <Link href="/app/lister" className="mt-6 flex items-center gap-4 border-y-2 border-strek py-3">
             <Tegn navn="nett" size={50} />
-            <span className="flex-1 text-[18px] font-semibold">{varer === 0 ? "Handlelista er tom" : varer === 1 ? "1 vare å handle" : `${varer} varer å handle`}</span>
+            <span className="flex-1 text-[18px] font-semibold">{laster ? "Handlelista" : varer === 0 ? "Handlelista er tom" : varer === 1 ? "1 vare å handle" : `${varer} varer å handle`}</span>
           </Link>
         </>
       )}
@@ -129,6 +138,7 @@ export default function IdagSide() {
           {morgen.map((h) => <Avtalerad key={h.id + h.start_at} h={h} onClick={() => router.push(`/app/kalender?dag=${isoDag(plussDager(naa, 1))}`)} />)}
         </Del>
       )}
+      </>}
     </div>
   );
 }

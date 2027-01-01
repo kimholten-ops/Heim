@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatAmountNumber, ingredientLines, mergeIngredients, parseAmountNumber } from "@/lib/ingredients";
+import { formatAmountNumber, ingredientLines, mergeIngredients, parseAmountNumber, staarPaaLista } from "@/lib/ingredients";
 import { MIDDAGER } from "./demofamilie";
 
 test("like varer fra to middager blir én linje", () => {
@@ -22,4 +22,10 @@ test("mengder", () => {
 test("ukjent mengde vises som den er skrevet", () => {
   const ut = mergeIngredients([{ name: "Salt", amount: "litt" }, { name: "salt", amount: "1", unit: "" }]);
   assert.deepEqual(ut, [{ name: "Salt", unit: undefined, amount: "litt + 1" }]);
+});
+
+test("varer som står på lista, kjennes igjen uten mengden", () => {
+  const lista = ["Melk", "2 stk agurk", "400 g kjøttdeig", "Grovbrød", "1/2 l fløte", "2 poser ris"];
+  for (const v of ["melk", "Agurk", "kjøttdeig", "fløte", "ris"]) assert.ok(staarPaaLista(v, lista), v);
+  for (const v of ["brød", "kokosmelk", "is", "egg"]) assert.ok(!staarPaaLista(v, lista), v);
 });

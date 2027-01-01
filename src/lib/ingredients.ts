@@ -44,3 +44,8 @@ export function mergeIngredients(items: Ingredient[]): Ingredient[] {
     return { name: e.name, unit: e.unit, amount };
   });
 }
+
+const MAAL = /^(?:ca\.?\s*)?[\d.,/½¼¾⅓⅔+\s-]*(?:(?:kg|hg|g|mg|l|dl|cl|ml|ss|ts|stk|pk|pakker?|poser?|bokser?|bokser|glass|flasker?|beger|bunter?|fedd|klyper?|skiver?|kartong(?:er)?)\.?\s+)?/i;
+/** «5 dl melk» og «Melk» er samme vare. Mengden foran telles ikke med. */
+const vare = (tekst: string) => tekst.trim().toLowerCase().replace(MAAL, "").trim();
+export const staarPaaLista = (navn: string, lista: string[]) => lista.some((x) => vare(x) === vare(navn));

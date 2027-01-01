@@ -70,3 +70,29 @@ test("linjer brytes etter byte og aldri midt i en bokstav", () => {
   for (const d of brutt.split("\r\n")) assert.ok(Buffer.byteLength(d) <= 75 && d.isWellFormed());
   assert.equal(brutt.replace(/\r\n /g, ""), linje);
 });
+
+const kalender = (...h: string[][]) => lesKalender(["BEGIN:VCALENDAR", "VERSION:2.0", ...h.flatMap((l) => ["BEGIN:VEVENT", ...l, "END:VEVENT"]), "END:VCALENDAR"].join("\r\n"), FRA, TIL);
+const SERIE = ["UID:s1", "SUMMARY:Trening", "LOCATION:Hallen", "DTSTART:20270201T160000Z", "DTEND:20270201T170000Z", "RRULE:FREQ=WEEKLY;COUNT=3"];
+const gang = (...l: string[]) => ["UID:s1", "RECURRENCE-ID:20270208T160000Z", "SUMMARY:Trening", "DTSTART:20270208T160000Z", "DTEND:20270208T170000Z", ...l];
+const kort = (r: ReturnType<typeof kalender>) => r.map((x) => `${x.start_at.slice(0, 13)} ${x.title}`);
+
+test("avlyste avtaler blir ikke med", () => {
+  assert.deepEqual(kalender(["UID:e1", "STATUS:CANCELLED", "SUMMARY:Kamp", "DTSTART:20270203T160000Z"]), []);
+  assert.deepEqual(kalender(["UID:e1", "STATUS:CONFIRMED", "SUMMARY:Kamp", "DTSTART:20270203T160000Z"]).length, 1);
+  assert.deepEqual(kalender([...SERIE, "STATUS:CANCELLED"]), []);
+  assert.deepEqual(kort(kalender(SERIE, gang("STATUS:CANCELLED"))), ["2027-02-01T16 Trening", "2027-02-15T16 Trening"]);
+  assert.deepEqual(kort(kalender(gang("STATUS:CANCELLED"), SERIE)), ["2027-02-01T16 Trening", "2027-02-15T16 Trening"], "rekkefølgen i fila spiller ingen rolle");
+});
+
+test("en flyttet gang i en serie står ett sted, med det nye innholdet", () => {
+  const ut = kalender(SERIE, ["UID:s1", "RECURRENCE-ID:20270208T160000Z", "SUMMARY:Trening ute", "LOCATION:Banen", "DTSTART:20270209T180000Z", "DTEND:20270209T190000Z"]);
+  assert.deepEqual(kort(ut), ["2027-02-01T16 Trening", "2027-02-09T18 Trening ute", "2027-02-15T16 Trening"]);
+  assert.deepEqual(ut.map((r) => r.location), ["Hallen", "Banen", "Hallen"]);
+});
+
+test("hver avtale har sin egen id, også når fila gjentar den", () => {
+  const ut = kalender(["UID:e1", "SUMMARY:Gammel", "DTSTART:20270203T160000Z"], ["UID:e1", "SUMMARY:Ny", "DTSTART:20270204T160000Z"], gang(), SERIE);
+  assert.equal(new Set(ut.map((r) => r.external_uid)).size, ut.length);
+  assert.deepEqual(kort(ut).filter((x) => !x.includes("Trening")), ["2027-02-04T16 Ny"]);
+  assert.equal(kalender(gang()).length, 1, "en endret gang uten serien er en vanlig avtale");
+});

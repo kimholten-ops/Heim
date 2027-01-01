@@ -34,7 +34,6 @@ export async function provHendelser(supabase: Db, householdId: string, fra: Date
   if (!vanlige || serier.error || !serier.data) return null;
   return forekomster([...vanlige, ...serier.data] as unknown as HendelseRad[], fra, til);
 }
-export const hentHendelser = async (...a: Parameters<typeof provHendelser>): Promise<Hendelse[]> => (await provHendelser(...a)) ?? [];
 
 /** Siste dag hendelsen er på. Slutter den ved midnatt, er det dagen før. */
 export const sisteDag = (h: Hendelse) => isoDag(new Date(Math.max(Date.parse(h.start_at), Date.parse(h.end_at) - 1)));
@@ -63,28 +62,36 @@ export function flyttSlutt(fra: string | null, til: string | null, nyFra: string
   return `${String(Math.floor(slutt / 60)).padStart(2, "0")}:${String(slutt % 60).padStart(2, "0")}`;
 }
 
-export async function lagreHendelse(supabase: Db, householdId: string, n: NyHendelse): Promise<boolean> {
-  const heldag = !n.startTime;
-  const { data, error } = await supabase.from("events").insert({
-    household_id: householdId, title: n.title, all_day: heldag, location: n.location, recurrence: "none",
-    start_at: new Date(`${n.date}T${heldag ? "00:00:00" : n.startTime}`).toISOString(),
-    end_at: new Date(`${n.date}T${heldag ? "23:59:59" : n.endTime ?? enTimeEtter(n.startTime!)}`).toISOString(),
-  }).select("id").single();
-  if (error || !data) return false;
-  if (n.members?.length) await supabase.from("event_members").insert(n.members.map((member_id) => ({ event_id: data.id, member_id })));
-  return true;
+type Avtale = { id?: string; title: string; start: Date; slutt: Date; heldag: boolean; sted: string | null; gjenta: string; folk: string[] };
+
+/** Lagrer avtalen og hvem den gjelder i ett. Går noe galt, er ingenting lagret. */
+export async function lagreAvtale(supabase: Db, householdId: string, a: Avtale): Promise<boolean> {
+  const { data, error } = await supabase.rpc("lagre_avtale", {
+    p_household_id: householdId, p_title: a.title, p_start: a.start.toISOString(), p_end: a.slutt.toISOString(), p_all_day: a.heldag,
+    p_location: a.sted, p_recurrence: a.gjenta, p_members: a.folk, ...(a.id ? { p_id: a.id } : {}),
+  });
+  return !error && Boolean(data);
 }
 
-/** Id-en til den første lista, eller en ny hvis husholdningen ikke har noen. */
+export function lagreHendelse(supabase: Db, householdId: string, n: NyHendelse): Promise<boolean> {
+  const heldag = !n.startTime;
+  return lagreAvtale(supabase, householdId, {
+    title: n.title, heldag, sted: n.location, gjenta: "none", folk: n.members ?? [],
+    start: new Date(`${n.date}T${heldag ? "00:00:00" : n.startTime}`),
+    slutt: new Date(`${n.date}T${heldag ? "23:59:59" : n.endTime ?? enTimeEtter(n.startTime!)}`),
+  });
+}
+
+/** Id-en til den første lista, eller en ny hvis husholdningen ikke har noen. Null når vi ikke vet, så det ikke blir to lister. */
 export async function forsteListe(supabase: Db, householdId: string, slags: "gjoremal" | "handle"): Promise<string | null> {
   if (slags === "gjoremal") {
-    const { data } = await supabase.from("todo_lists").select("id").eq("household_id", householdId).order("created_at").limit(1).maybeSingle();
-    if (data) return data.id;
+    const { data, error } = await supabase.from("todo_lists").select("id").eq("household_id", householdId).order("created_at").limit(1).maybeSingle();
+    if (data || error) return data?.id ?? null;
     const ny = await supabase.from("todo_lists").insert({ household_id: householdId, name: "Hjemme", icon: "", color: "#15324d" }).select("id").single();
     return ny.data?.id ?? null;
   }
-  const { data } = await supabase.from("lists").select("id").eq("household_id", householdId).eq("type", "shopping").order("created_at").limit(1).maybeSingle();
-  if (data) return data.id;
+  const { data, error } = await supabase.from("lists").select("id").eq("household_id", householdId).eq("type", "shopping").order("created_at").limit(1).maybeSingle();
+  if (data || error) return data?.id ?? null;
   const ny = await supabase.from("lists").insert({ household_id: householdId, name: "Handleliste", type: "shopping" }).select("id").single();
   return ny.data?.id ?? null;
 }

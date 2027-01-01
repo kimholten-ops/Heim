@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Feil, Hake, Laster, Tomt } from "@/components/ui";
+import { Feil, Hake, IkkeHentet, Laster, Tomt } from "@/components/ui";
 import { delVarer } from "@/lib/varer";
 
 type Vare = { id: string; list_id: string; text: string; done: boolean; created_at: string };
@@ -14,12 +14,20 @@ export default function ShoppingList({ listId }: { listId: string }) {
   const [tekst, setTekst] = useState("");
   const [laster, setLaster] = useState(true);
   const [feil, setFeil] = useState<string | null>(null);
+  const [ikkeHentet, setIkkeHentet] = useState(false);
   const felt = useRef<HTMLInputElement>(null);
 
+  const hent = useCallback(async () => {
+    const { data, error } = await supabase.from("list_items").select("id, list_id, text, done, created_at").eq("list_id", listId).order("created_at");
+    setIkkeHentet(Boolean(error));
+    if (!error) { setVarer(data as Vare[]); setLaster(false); }
+  }, [supabase, listId]);
+
   useEffect(() => {
-    let med = true;
-    supabase.from("list_items").select("id, list_id, text, done, created_at").eq("list_id", listId).order("created_at")
-      .then(({ data }) => { if (med) { setVarer((data ?? []) as Vare[]); setLaster(false); } });
+    hent();
+    // Telefonen kobler fra når den ligger i lomma. Det som skjedde imens, hentes når lista åpnes igjen.
+    const synlig = () => { if (document.visibilityState === "visible") hent(); };
+    document.addEventListener("visibilitychange", synlig); window.addEventListener("online", hent);
     const kanal = supabase.channel("list-items-" + listId)
       .on("postgres_changes", { event: "*", schema: "public", table: "list_items", filter: `list_id=eq.${listId}` }, (p) => {
         setVarer((alle) => {
@@ -29,8 +37,8 @@ export default function ShoppingList({ listId }: { listId: string }) {
           return alle;
         });
       }).subscribe();
-    return () => { med = false; supabase.removeChannel(kanal); };
-  }, [supabase, listId]);
+    return () => { supabase.removeChannel(kanal); document.removeEventListener("visibilitychange", synlig); window.removeEventListener("online", hent); };
+  }, [supabase, listId, hent]);
 
   async function leggTil(e: React.FormEvent) {
     e.preventDefault();
@@ -71,7 +79,8 @@ export default function ShoppingList({ listId }: { listId: string }) {
         <button className="knapp !px-3.5" aria-label="Legg til"><Plus size={24} strokeWidth={2.8} /></button>
       </form>
       {feil && <Feil>{feil}</Feil>}
-      {laster ? <div className="mt-4"><Laster /></div> : !varer.length ? <div className="mt-4"><Tomt tegn="nett">Lista er tom. Skriv flere varer på én gang med komma mellom.</Tomt></div> : (
+      {ikkeHentet && <div className="mt-4"><IkkeHentet hva="varene" igjen={hent} /></div>}
+      {laster ? !ikkeHentet && <div className="mt-4"><Laster /></div> : !varer.length ? <div className="mt-4"><Tomt tegn="nett">Lista er tom. Skriv flere varer på én gang med komma mellom.</Tomt></div> : (
         <>
           <ul className="mt-3">{igjen.map((v) => <Rad key={v.id} v={v} />)}</ul>
           {!igjen.length && <Tomt tegn="nett">Alt er i kurven.</Tomt>}

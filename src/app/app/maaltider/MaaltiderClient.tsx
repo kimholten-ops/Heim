@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { Ark, Del, Feil, FolkValg, Hake, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg } from "@/components/ui";
+import { Ark, Del, Feil, FolkValg, Hake, IkkeHentet, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { dagsnavn, fraIso, isoDag, mandag, plussDager, stor, ukenummer } from "@/lib/dato";
 import { forsteListe } from "@/lib/hendelser";
-import { ingredientLines, mergeIngredients, type Ingredient } from "@/lib/ingredients";
+import { ingredientLines, mergeIngredients, staarPaaLista, type Ingredient } from "@/lib/ingredients";
 import { fornavn } from "@/lib/folk";
+import { useFerskt } from "@/lib/ferskt";
 import { cn } from "@/lib/utils";
 
 type Oppskrift = {
@@ -29,16 +30,19 @@ export default function MaaltiderClient() {
   const [laster, setLaster] = useState(true);
   const manMs = man.getTime();
 
+  const [ikkeHentet, setIkkeHentet] = useState(false);
   const hentUke = useCallback(async () => {
-    const { data } = await supabase.from("meals").select("id, date, title, cook_id, recipe_id").eq("household_id", household.id)
-      .gte("date", isoDag(new Date(manMs))).lte("date", isoDag(plussDager(new Date(manMs), 6)));
-    setMiddager((data ?? []) as Middag[]); setLaster(false);
+    const [uke, retter] = await Promise.all([
+      supabase.from("meals").select("id, date, title, cook_id, recipe_id").eq("household_id", household.id)
+        .gte("date", isoDag(new Date(manMs))).lte("date", isoDag(plussDager(new Date(manMs), 6))),
+      supabase.from("recipes").select("id, title, body, url, image_url, servings, total_time_minutes, ingredients, times_used")
+        .eq("household_id", household.id).order("times_used", { ascending: false }),
+    ]);
+    if (uke.error || retter.error) { setIkkeHentet(true); return; }
+    setMiddager(uke.data as Middag[]); setOppskrifter(retter.data as unknown as Oppskrift[]); setIkkeHentet(false); setLaster(false);
   }, [supabase, household.id, manMs]);
   useEffect(() => { hentUke(); }, [hentUke]);
-  useEffect(() => {
-    supabase.from("recipes").select("id, title, body, url, image_url, servings, total_time_minutes, ingredients, times_used")
-      .eq("household_id", household.id).order("times_used", { ascending: false }).then(({ data }) => setOppskrifter((data ?? []) as Oppskrift[]));
-  }, [supabase, household.id]);
+  useFerskt(hentUke);
 
   const rettFor = (m?: Middag) => m?.title || oppskrifter.find((o) => o.id === m?.recipe_id)?.title;
 
@@ -68,19 +72,34 @@ export default function MaaltiderClient() {
     }
     setDag(null); hentUke();
   }
-  async function fjernMiddag() { if (dagens) await supabase.from("meals").delete().eq("id", dagens.id); setDag(null); hentUke(); }
+  async function fjernMiddag() {
+    const { error } = await supabase.from("meals").delete().eq("id", dagens!.id);
+    if (error) { setFeil("Middagen ble ikke fjernet. Prøv igjen."); return; }
+    setDag(null); hentUke();
+  }
   const forslag = oppskrifter.filter((o) => !rett.trim() || o.id === oppskriftId || o.title.toLowerCase().includes(rett.trim().toLowerCase())).slice(0, 8);
 
   /* ── Fra middag til handleliste ── */
-  const [handle, setHandle] = useState<{ tekst: string; med: boolean }[] | null>(null);
+  const [handle, setHandle] = useState<{ tekst: string; med: boolean; finnes: boolean }[] | null>(null);
+  const [legger, setLegger] = useState(false);
   const [lagtTil, setLagtTil] = useState<string | null>(null);
-  const aapneHandle = (ing: Ingredient[]) => { setFeil(null); setHandle(ingredientLines(mergeIngredients(ing)).map((tekst) => ({ tekst, med: true }))); };
+  /** Det som alt står på lista og ikke er kjøpt, er ikke huket av. Da blir ikke ukas varer lagt inn to ganger. */
+  async function aapneHandle(ing: Ingredient[]) {
+    setFeil(null); setLagtTil(null);
+    const { data, error } = await supabase.from("lists").select("list_items(text, done)").eq("household_id", household.id)
+      .eq("type", "shopping").order("created_at").limit(1);   // samme liste som varene legges på, se forsteListe
+    if (error) { setLagtTil("Fikk ikke sett hva som står på handlelista. Sjekk nettet og prøv igjen."); return; }
+    const staar = (data as unknown as { list_items: { text: string; done: boolean }[] }[]).flatMap((l) => l.list_items).filter((v) => !v.done).map((v) => v.text);
+    setHandle(mergeIngredients(ing).map((i) => ({ tekst: ingredientLines([i])[0], finnes: staarPaaLista(i.name, staar) })).map((v) => ({ ...v, med: !v.finnes })));
+  }
   // Middager som er spist, skal ikke handles til.
   const ukasIngredienser = middager.filter((m) => m.date >= isoDag(new Date())).flatMap((m) => oppskrifter.find((o) => o.id === m.recipe_id)?.ingredients ?? []);
   async function lagreHandle() {
     const valgt = handle!.filter((x) => x.med).map((x) => x.tekst);
+    setLegger(true);
     const liste = await forsteListe(supabase, household.id, "handle");
     const feilet = !liste || (await supabase.from("list_items").insert(valgt.map((text) => ({ id: crypto.randomUUID(), list_id: liste, text })))).error;
+    setLegger(false);
     if (feilet) { setFeil("Varene ble ikke lagt til. Prøv igjen."); return; }
     setHandle(null); setLagtTil(valgt.length === 1 ? "1 vare står på handlelista." : `${valgt.length} varer står på handlelista.`);
   }
@@ -116,7 +135,9 @@ export default function MaaltiderClient() {
   }
   async function slettOppskrift(x: Oppskrift) {
     if (!confirm(`Slette oppskriften «${x.title}»?`)) return;
-    await supabase.from("recipes").delete().eq("id", x.id); setOppskrifter((alle) => alle.filter((y) => y.id !== x.id)); setVis(null);
+    const { error } = await supabase.from("recipes").delete().eq("id", x.id);
+    if (error) { setFeil("Oppskriften ble ikke slettet. Prøv igjen."); return; }
+    setOppskrifter((alle) => alle.filter((y) => y.id !== x.id)); setVis(null);
   }
   const ing = (i: number, d: Partial<Ingredient>) => setO((x) => ({ ...x, ingredients: x.ingredients.map((y, n) => (n === i ? { ...y, ...d } : y)) }));
   const treff = oppskrifter.filter((x) => x.title.toLowerCase().includes(sok.trim().toLowerCase()));
@@ -129,7 +150,8 @@ export default function MaaltiderClient() {
         <IkonKnapp navn="Neste uke" onClick={() => setMan(plussDager(man, 7))}><ChevronRight size={28} strokeWidth={2.4} /></IkonKnapp>
       </Topp>
 
-      {laster ? <Laster /> : Array.from({ length: 7 }, (_, i) => plussDager(man, i)).map((d) => {
+      {ikkeHentet && <IkkeHentet hva="middagene" igjen={hentUke} />}
+      {laster ? !ikkeHentet && <Laster /> : Array.from({ length: 7 }, (_, i) => plussDager(man, i)).map((d) => {
         const iso = isoDag(d), m = middager.find((x) => x.date === iso), navn = rettFor(m), her = iso === idag;
         return (
           <button key={iso} type="button" onClick={() => velgDag(iso)}
@@ -148,7 +170,7 @@ export default function MaaltiderClient() {
       <div aria-live="polite">{lagtTil && <p className="mt-3 font-semibold">{lagtTil}</p>}</div>
 
       <Del tittel="Oppskrifter" hoyre={!gjest && <button className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold" onClick={() => rediger(null)}><Plus size={20} strokeWidth={2.6} />Ny</button>}>
-        {!oppskrifter.length ? <Tomt tegn="visp">Legg inn rettene dere lager ofte. Da kan uka bli en handleliste med ett trykk.</Tomt> : (
+        {laster ? null : !oppskrifter.length ? <Tomt tegn="visp">Legg inn rettene dere lager ofte. Da kan uka bli en handleliste med ett trykk.</Tomt> : (
           <>
             {oppskrifter.length > 8 && <input aria-label="Søk i oppskriftene" className="felt mb-2" placeholder="Søk" value={sok} onChange={(e) => setSok(e.target.value)} />}
             {treff.map((x) => (
@@ -178,11 +200,11 @@ export default function MaaltiderClient() {
         <p className="text-blekk-2">Ta bort det dere har hjemme.</p>
         {handle?.map((v, i) => (
           <label key={v.tekst} className="flex min-h-[50px] cursor-pointer items-center gap-3 border-b-2 border-strek">
-            <Hake paa={v.med} navn={v.tekst} onClick={() => setHandle((alle) => alle!.map((x, n) => (n === i ? { ...x, med: !x.med } : x)))} /><span className={v.med ? "text-[18px] font-semibold" : "text-[18px] text-blekk-2 line-through"}>{v.tekst}</span>
+            <Hake paa={v.med} navn={v.tekst} onClick={() => setHandle((alle) => alle!.map((x, n) => (n === i ? { ...x, med: !x.med } : x)))} /><span className={v.med ? "text-[18px] font-semibold" : v.finnes ? "text-[18px] text-blekk-2" : "text-[18px] text-blekk-2 line-through"}>{v.tekst}</span>{v.finnes && !v.med && <span className="ml-auto text-right text-[15px] text-blekk-2">Står på lista</span>}
           </label>
         ))}
         {feil && <Feil>{feil}</Feil>}
-        <button className="knapp mt-5 w-full" disabled={!handle?.some((x) => x.med)} onClick={lagreHandle}>Legg {handle?.filter((x) => x.med).length} på handlelista</button>
+        <button className="knapp mt-5 w-full" disabled={legger || !handle?.some((x) => x.med)} onClick={lagreHandle}>Legg {handle?.filter((x) => x.med).length} på handlelista</button>
       </Ark>
 
       <Ark apent={!!vis} onLukk={() => setVis(null)} tittel={vis?.title ?? ""}>
