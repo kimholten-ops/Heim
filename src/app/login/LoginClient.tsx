@@ -30,7 +30,7 @@ export default function LoginClient() {
     e.preventDefault();
     setVenter(true); setFeil(null); setBeskjed(null);
     const { data, error } = ny
-      ? await supabase.auth.signUp({ email: epost, password: passord, options: { data: { name: navn } } })
+      ? await supabase.auth.signUp({ email: epost, password: passord, options: { data: { display_name: navn.trim() } } })
       : await supabase.auth.signInWithPassword({ email: epost, password: passord });
     setVenter(false);
     if (error) { setFeil(PAA_NORSK.find(([re]) => re.test(error.message))?.[1] ?? "Det gikk ikke. Prøv igjen om litt."); return; }
