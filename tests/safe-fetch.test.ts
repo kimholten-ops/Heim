@@ -19,5 +19,5 @@ test("vanlige adresser på nettet slipper gjennom", () => {
 test("lenker rett til eget nett hentes ikke", async () => {
   const valg = { maxBytes: 1000, timeoutMs: 2000, userAgent: "test" };
   for (const url of ["http://127.0.0.1:9/", "http://2130706433/", "http://0x7f.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:7f00:1]/", "http://localhost:9/", "file:///etc/passwd", "webcal://10.0.0.1/a.ics"])
-    await assert.rejects(safeFetchText(url, valg), undefined, url);
+    await assert.rejects(safeFetchText(url, valg), Error, url);
 });
