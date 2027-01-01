@@ -86,7 +86,8 @@ export default function MaaltiderClient() {
   /** Det som alt står på lista og ikke er kjøpt, er ikke huket av. Da blir ikke ukas varer lagt inn to ganger. */
   async function aapneHandle(ing: Ingredient[]) {
     setFeil(null); setLagtTil(null);
-    const { data, error } = await supabase.from("lists").select("list_items(text, done)").eq("household_id", household.id);
+    const { data, error } = await supabase.from("lists").select("list_items(text, done)").eq("household_id", household.id)
+      .eq("type", "shopping").order("created_at").limit(1);   // samme liste som varene legges på, se forsteListe
     if (error) { setLagtTil("Fikk ikke sett hva som står på handlelista. Sjekk nettet og prøv igjen."); return; }
     const staar = (data as unknown as { list_items: { text: string; done: boolean }[] }[]).flatMap((l) => l.list_items).filter((v) => !v.done).map((v) => v.text);
     setHandle(mergeIngredients(ing).map((i) => ({ tekst: ingredientLines([i])[0], finnes: staarPaaLista(i.name, staar) })).map((v) => ({ ...v, med: !v.finnes })));
