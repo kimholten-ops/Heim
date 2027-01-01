@@ -28,7 +28,7 @@ const ogListe = (ord: string[]) => (ord.length < 2 ? ord.join("") : `${ord.slice
 /** Forekomstene i norsk tid. start og slutt er klokka på veggen, og startTid er det ekte tidspunktet. */
 function paaVeggen(avtaler: Avtale[], fra: Date, til: Date) {
   const vegg = avtaler.map((a) => ({ ...a, start_at: tilVegg(a.start_at).toISOString(), end_at: tilVegg(a.end_at).toISOString() }));
-  return forekomster(vegg, fra, til).map((a) => ({ ...a, start: new Date(a.start_at), slutt: new Date(a.end_at), startTid: fraVegg(new Date(a.start_at)).toISOString() }));
+  return forekomster(vegg, fra, til, isoDag).map((a) => ({ ...a, start: new Date(a.start_at), slutt: new Date(a.end_at), startTid: fraVegg(new Date(a.start_at)).toISOString() }));
 }
 
 const harKonto = (p: Person) => Boolean(p.auth_user_id);

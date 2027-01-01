@@ -11,7 +11,7 @@ const DOEGN = 86_400_000;
 /** Det én familie har på gang rundt nå. */
 async function hentFamilie(tjener: Tjener, id: string, naa: Date): Promise<Familie> {
   const fra = new Date(naa.getTime() - DOEGN).toISOString(), til = new Date(naa.getTime() + DOEGN).toISOString(), idag = norskDag(naa);
-  const felt = "id,title,start_at,end_at,all_day,location,recurrence,event_members(member_id)";
+  const felt = "id,title,start_at,end_at,all_day,location,recurrence,slutter,unntak,event_members(member_id)";
   const [folk, enkle, faste, gjoremal, middag] = await Promise.all([
     tjener.from("members").select("id,name,auth_user_id,household_role").eq("household_id", id).order("created_at"),
     tjener.from("events").select(felt).eq("household_id", id).eq("recurrence", "none").gte("end_at", fra).lte("start_at", til),

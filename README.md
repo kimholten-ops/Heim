@@ -77,6 +77,13 @@ familie bare ser sitt eget.
 - Det som ikke lot seg hente, skal aldri vises som tomt. Bruk `IkkeHentet` i `src/components/ui.tsx`.
 - Avtalen og hvem den gjelder, lagres i ett med `lagre_avtale`. Ingen valgt betyr hele familien.
 
+## Faste avtaler
+
+Serien er én rad i `events`. `src/lib/gjentakelse.ts` regner ut gangene i appen, i varslene og i telefonens kalender.
+`slutter` er siste dag, og `unntak` er dagene som er avlyst eller endret, alltid som norsk dato. En endret gang er en egen
+avtale med `serie_id` og `serie_dag`. Endre og avlys bare med `endre_gang`, `avlys_gang` og `angre_avlysning` i databasen,
+så begge deler lagres samlet.
+
 ## Kalendere med lenke
 
 Legges inn under Familien. Tidsplanen for varsler henter hver av dem på nytt omtrent hver sjette time

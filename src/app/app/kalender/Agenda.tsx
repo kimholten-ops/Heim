@@ -37,7 +37,7 @@ function Rad({ h, slank, onClick }: { h: Hendelse; slank: boolean; onClick: () =
       <span className="min-w-0 flex-1">
         <span className="block break-words text-[17px] font-semibold leading-snug">{h.title}</span>
         <span className="flex flex-wrap items-center gap-x-2.5 text-[15px] leading-snug">
-          <span className="whitespace-nowrap font-medium tabular-nums">
+          <span className={cn("font-medium tabular-nums", !overFlereDager(h) && "whitespace-nowrap")}>
             {overFlereDager(h) ? `Til ${new Date(Date.parse(h.end_at) - 1).toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long" })}` : h.all_day ? "Hele dagen" : `${klokke(h.start_at)}–${klokke(h.end_at)}`}
           </span>
           {h.location && <span className="inline-flex min-w-0 items-center gap-1 text-blekk-2"><MapPin size={14} strokeWidth={2.2} className="flex-shrink-0" /><span className="min-w-0 break-words">{h.location}</span></span>}

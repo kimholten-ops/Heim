@@ -7,7 +7,9 @@ import { useHousehold } from "@/components/HouseholdContext";
 import { Ark, Feil, FolkValg, Hake, Merke, Valg } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { isoDag } from "@/lib/dato";
-import { enTimeEtter, flyttSlutt, lagreAvtale, lagreHendelse, type Hendelse } from "@/lib/hendelser";
+import { norskDagAv } from "@/lib/gjentakelse";
+import { langDag } from "./AvtaleArk";
+import { endreGang, enTimeEtter, flyttSlutt, lagreAvtale, lagreHendelse, type Hendelse, type Omfang } from "@/lib/hendelser";
 import { parseSmartAddText, type SmartAddCandidate } from "@/lib/smart-add-parse";
 
 const GJENTA = [["none", "Nei"], ["weekly", "Hver uke"], ["biweekly", "Annenhver uke"], ["monthly", "Hver måned"], ["yearly", "Hvert år"]] as const;
@@ -15,19 +17,24 @@ const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getH
 
 type Rad = SmartAddCandidate & { med: boolean; nr: number };
 
-export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag: string; hendelse: Hendelse | null; onLukk: () => void; onLagret: () => void }) {
+export default function AvtaleSkjema({ dag, hendelse, omfang = "alle", onLukk, onLagret }: {
+  dag: string; hendelse: Hendelse | null; omfang?: Omfang; onLukk: () => void; onLagret: () => void;
+}) {
   const [supabase] = useState(() => createClient());
   const { household, members } = useHousehold();
 
-  // En gjentatt avtale endres som serie, så skjemaet viser den første gangen.
+  // Skal alle gangene endres, viser skjemaet den første. Ellers viser det gangen man trykket på.
+  const start0 = hendelse && (omfang === "alle" ? hendelse.serie_start : hendelse.start_at), slutt0 = hendelse && (omfang === "alle" ? hendelse.serie_slutt : hendelse.end_at);
+  const gang = hendelse ? norskDagAv(hendelse.start_at) : "", fast = Boolean(hendelse && hendelse.recurrence !== "none");
   const [tittel, setTittel] = useState(hendelse?.title ?? "");
-  const [fra, setFra] = useState(hendelse ? isoDag(new Date(hendelse.serie_start)) : dag);
-  const [til, setTil] = useState(hendelse ? isoDag(new Date(hendelse.serie_slutt)) : dag);
+  const [fra, setFra] = useState(start0 ? isoDag(new Date(start0)) : dag);
+  const [til, setTil] = useState(slutt0 ? isoDag(new Date(slutt0)) : dag);
   const [heldag, setHeldag] = useState(hendelse?.all_day ?? false);
-  const [kl, setKl] = useState(hendelse && !hendelse.all_day ? hhmm(hendelse.serie_start) : "17:00");
-  const [klTil, setKlTil] = useState(hendelse && !hendelse.all_day ? hhmm(hendelse.serie_slutt) : "18:00");
+  const [kl, setKl] = useState(start0 && !hendelse!.all_day ? hhmm(start0) : "17:00");
+  const [klTil, setKlTil] = useState(slutt0 && !hendelse!.all_day ? hhmm(slutt0) : "18:00");
   const [sted, setSted] = useState(hendelse?.location ?? "");
-  const [gjenta, setGjenta] = useState(hendelse?.recurrence ?? "none");
+  const [gjenta, setGjenta] = useState(omfang === "denne" ? "none" : hendelse?.recurrence ?? "none");
+  const [slutter, setSlutter] = useState(omfang === "denne" ? "" : hendelse?.slutter ?? "");
   const [folk, setFolk] = useState<string[]>(hendelse?.event_members.map((m) => m.member_id) ?? []);
   const [lagrer, setLagrer] = useState(false);
   const [feil, setFeil] = useState<string | null>(null);
@@ -40,8 +47,12 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
     e.preventDefault();
     const start = new Date(`${fra}T${heldag ? "00:00:00" : kl}`), slutt = new Date(`${til || fra}T${heldag ? "23:59:59" : klTil}`);
     if (slutt < start) { setFeil("Sluttiden er før starttiden."); return; }
+    if (gjenta !== "none" && slutter && slutter < fra) { setFeil("Siste dag er før den første."); return; }
     setLagrer(true); setFeil(null);
-    const ok = await lagreAvtale(supabase, household.id, { id: hendelse?.id, title: tittel.trim(), start, slutt, heldag, sted: sted.trim() || null, gjenta, folk });
+    const avtale = { title: tittel.trim(), start, slutt, heldag, sted: sted.trim() || null, gjenta, slutter: gjenta === "none" ? null : slutter || null, folk };
+    const ok = hendelse && omfang !== "alle"
+      ? await endreGang(supabase, hendelse.id, gang, omfang, avtale)
+      : await lagreAvtale(supabase, household.id, { ...avtale, id: hendelse?.id });
     if (!ok) { setLagrer(false); setFeil("Avtalen ble ikke lagret. Sjekk nettet og prøv igjen."); return; }
     onLagret();
   }
@@ -100,7 +111,7 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
   return (
     <Ark apent onLukk={onLukk} tittel={hendelse ? "Endre avtale" : "Ny avtale"}>
       <form onSubmit={lagre} className="space-y-4">
-        {hendelse && hendelse.recurrence !== "none" && <p className="text-blekk-2">Avtalen gjentas. Endringen gjelder alle gangene.</p>}
+        {fast && <p className="bg-felt px-3 py-2 font-semibold">{omfang === "denne" ? `Gjelder bare ${langDag(gang)}.` : omfang === "resten" ? `Gjelder fra og med ${langDag(gang)}.` : "Gjelder alle gangene, også de som har vært."}</p>}
         <div className="flex items-center gap-3">
           <input aria-label="Hva skjer?" className="felt text-[18px]" placeholder="Hva skjer?" required autoFocus value={tittel} onChange={(e) => setTittel(e.target.value)} />
           <TegnFor tekst={tittel} size={48} />
@@ -117,7 +128,8 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
           <Valg paa={heldag} onClick={() => setHeldag(!heldag)}>Hele dagen</Valg>
         </div>
         <div><Merke>Hvem?</Merke><FolkValg folk={members} valgt={folk} onEndre={setFolk} />{!folk.length && <p className="mt-1.5 text-blekk-2">Velger du ingen, gjelder den hele familien.</p>}</div>
-        <div><Merke>Gjentas?</Merke><div className="flex flex-wrap gap-2">{GJENTA.map(([v, navn]) => <Valg key={v} paa={gjenta === v} onClick={() => setGjenta(v)}>{navn}</Valg>)}</div></div>
+        {omfang !== "denne" && <div><Merke>Gjentas?</Merke><div className="flex flex-wrap gap-2">{GJENTA.map(([v, navn]) => <Valg key={v} paa={gjenta === v} onClick={() => setGjenta(v)}>{navn}</Valg>)}</div></div>}
+        {gjenta !== "none" && <label className="block"><Merke>Siste dag, hvis den tar slutt</Merke><input type="date" className="felt" min={fra} value={slutter} onChange={(e) => setSlutter(e.target.value)} /></label>}
         <label className="block"><Merke>Sted</Merke><input className="felt" value={sted} onChange={(e) => setSted(e.target.value)} /></label>
         {feil && <Feil>{feil}</Feil>}
         <button type="submit" className="knapp w-full" disabled={lagrer || !tittel.trim()}>{lagrer ? "Lagrer" : hendelse ? "Lagre endringen" : "Lagre avtalen"}</button>

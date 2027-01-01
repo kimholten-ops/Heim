@@ -1,7 +1,11 @@
 // Gjentatte hendelser ligger som én rad i databasen. Denne regner ut hvilke dager de
 // faller på i et tidsrom. Klokkeslettet er det samme hele året, også over sommertid.
 
-export type KanGjentas = { start_at: string; end_at: string; recurrence: string };
+import { isoDag } from "@/lib/dato";
+import { tilVegg } from "@/lib/oslo";
+
+/** slutter og unntak er norske datoer: siste dag serien går, og dager som er avlyst eller endret for seg. */
+export type KanGjentas = { start_at: string; end_at: string; recurrence: string; slutter?: string | null; unntak?: string[] | null };
 export type Forekomst<T extends KanGjentas> = T & { serie_start: string; serie_slutt: string };
 
 const MAKS = 1500;
@@ -30,8 +34,11 @@ function forsteN(slutt: Date, regel: string, fra: Date): number {
   return Math.max(0, Math.floor(n) - 1);
 }
 
-/** Alle forekomster som berører [fra, til], sortert etter starttid. */
-export function forekomster<T extends KanGjentas>(hendelser: T[], fra: Date, til: Date): Forekomst<T>[] {
+/** Dagen i Norge som en gang i en serie kjennes igjen på. */
+export const norskDagAv = (t: string | Date) => isoDag(tilVegg(t));
+
+/** Alle forekomster som berører [fra, til], sortert etter starttid. dagAv byttes ut når tidene alt er gjort om til norsk tid. */
+export function forekomster<T extends KanGjentas>(hendelser: T[], fra: Date, til: Date, dagAv: (d: Date) => string = norskDagAv): Forekomst<T>[] {
   const ut: Forekomst<T>[] = [];
   for (const h of hendelser) {
     const start = new Date(h.start_at), slutt = new Date(h.end_at);
@@ -45,6 +52,11 @@ export function forekomster<T extends KanGjentas>(hendelser: T[], fra: Date, til
       const s = neste(start, h.recurrence, n);
       if (!s) continue;
       if (s > til) break;
+      if (h.slutter || h.unntak?.length) {
+        const dag = dagAv(s);
+        if (h.slutter && dag > h.slutter) break;
+        if (h.unntak?.includes(dag)) continue;
+      }
       const e = neste(slutt, h.recurrence, n) ?? new Date(s.getTime() + (slutt.getTime() - start.getTime()));
       if (e >= fra) ut.push({ ...h, ...serie, start_at: s.toISOString(), end_at: e.toISOString() });
     }

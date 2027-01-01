@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dagsnavn, isoDag, klokke, mandag, ukenummer } from "@/lib/dato";
-import { forekomster } from "@/lib/gjentakelse";
+import { forekomster, norskDagAv } from "@/lib/gjentakelse";
 import { grupper } from "@/lib/gjoremal";
 import { side } from "@/lib/sesong";
 
@@ -58,4 +58,15 @@ test("en gammel serie vises fortsatt, på de samme dagene som før", () => {
   }
   // annenhver uke: uka imellom skal være tom
   assert.equal(forekomster([ev("2026-01-07T10:00:00", "2026-01-07T11:00:00", "biweekly")], d("2027-02-10T00:00:00"), d("2027-02-10T23:59:59")).length, 0);
+});
+
+test("avlyste ganger og siste dag, også med klokka i UTC på tjeneren", () => {
+  for (const sone of ["UTC", "Europe/Oslo"]) {
+    const foer = process.env.TZ; process.env.TZ = sone;
+    try {
+      const serie = { ...ev("2027-03-15T00:30:00+01:00", "2027-03-15T01:30:00+01:00", "weekly"), unntak: ["2027-03-22"], slutter: "2027-04-05" };
+      const ut = forekomster([serie], d("2027-03-01T00:00:00Z"), d("2027-05-01T00:00:00Z")).map((x) => norskDagAv(x.start_at));
+      assert.deepEqual(ut, ["2027-03-15", "2027-03-29", "2027-04-05"], sone);
+    } finally { process.env.TZ = foer; }
+  }
 });

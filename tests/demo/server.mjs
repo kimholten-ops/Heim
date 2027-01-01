@@ -30,9 +30,39 @@ const db = {
   todo_lists: [{ id: id(21), household_id: H, name: "Hjemme", icon: "", color: "#15324d", created_at: naa() }], todos: [], todo_rotations: [],
   notifications: [], calendar_feeds: [], calendar_imports: [], push_subscriptions: [], household_invites: [],
 };
+// En enkel utgave av funksjonene i 0029_en_gang.sql. De ekte prøves i tests/database.test.ts.
+const norskDag = (t) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date(t));
+const dagenFoer = (d) => new Date(Date.parse(d) - 86_400_000).toISOString().slice(0, 10);
+function lagreAvtale(p) {
+  if (!GJENTAS.includes(p.p_recurrence)) throw new Error("events_recurrence_check");
+  const e = p.p_id ? db.events.find((x) => x.id === p.p_id) : { id: randomUUID(), household_id: p.p_household_id, import_id: null, serie_id: null, serie_dag: null, unntak: [], color: "", created_at: naa() };
+  if (!p.p_id) db.events.push(e);
+  Object.assign(e, { title: p.p_title, start_at: p.p_start, end_at: p.p_end, all_day: p.p_all_day, location: p.p_location, recurrence: p.p_recurrence, slutter: p.p_recurrence === "none" ? null : p.p_slutter ?? null });
+  db.event_members = [...db.event_members.filter((x) => x.event_id !== e.id), ...p.p_members.map((member_id) => ({ event_id: e.id, member_id }))];
+  return e.id;
+}
+const serie = (p) => { const s = db.events.find((x) => x.id === p.p_id && x.recurrence !== "none"); if (!s) throw new Error("Fant ikke avtalen"); return s; };
+function endreGang(p) {
+  const s = serie(p), felt = { ...p, p_household_id: s.household_id, p_recurrence: p.p_recurrence ?? "none" };
+  if (s.unntak.includes(p.p_dag)) throw new Error("Denne gangen er alt endret");
+  if (!p.p_resten) { s.unntak = [...s.unntak, p.p_dag]; const e = lagreAvtale({ ...felt, p_id: null, p_recurrence: "none" }); Object.assign(db.events.find((x) => x.id === e), { serie_id: s.id, serie_dag: p.p_dag }); return e; }
+  if (p.p_dag <= norskDag(s.start_at)) return lagreAvtale(felt);
+  const ny = lagreAvtale({ ...felt, p_id: null });
+  db.events.find((x) => x.id === ny).unntak = s.unntak.filter((d) => d >= p.p_dag);
+  for (const e of db.events) if (e.serie_id === s.id && e.serie_dag >= p.p_dag) e.serie_id = ny;
+  Object.assign(s, { slutter: dagenFoer(p.p_dag), unntak: s.unntak.filter((d) => d < p.p_dag) });
+  return ny;
+}
+function avlysGang(p) {
+  const s = serie(p);
+  if (!p.p_resten) s.unntak = [...new Set([...s.unntak, p.p_dag])];
+  else if (p.p_dag <= norskDag(s.start_at)) db.events = db.events.filter((e) => e.id !== s.id && e.serie_id !== s.id);
+  else { db.events = db.events.filter((e) => !(e.serie_id === s.id && e.serie_dag >= p.p_dag)); Object.assign(s, { slutter: dagenFoer(p.p_dag), unntak: s.unntak.filter((d) => d < p.p_dag) }); }
+}
+function angreAvlysning(p) { const s = serie(p); s.unntak = s.unntak.filter((d) => d !== p.p_dag); }
 function avtale(n, title, fra, til, folk, location = null, recurrence = "none") {
   const e = id(nr++);
-  db.events.push({ id: e, household_id: H, title, start_at: dag(n, fra ?? "00:00:00").toISOString(), end_at: dag(n, til ?? "23:59:59").toISOString(), all_day: !fra, location, recurrence, import_id: null, color: "", created_at: naa() });
+  db.events.push({ id: e, household_id: H, title, start_at: dag(n, fra ?? "00:00:00").toISOString(), end_at: dag(n, til ?? "23:59:59").toISOString(), all_day: !fra, location, recurrence, import_id: null, serie_id: null, serie_dag: null, slutter: null, unntak: [], color: "", created_at: naa() });
   for (const member_id of folk) db.event_members.push({ event_id: e, member_id });
 }
 avtale(man, "Svømming med klassen", "08:45", "10:15", [PERNILLE], "Uglebadet", "weekly");
@@ -124,15 +154,8 @@ http.createServer(async (req, res) => {
   const rpc = /^\/rest\/v1\/rpc\/(\w+)/.exec(u.pathname)?.[1];
   if (rpc) {
     if (rpc === "add_child") db.members.push({ id: randomUUID(), household_id: H, auth_user_id: null, name: inn.p_name, role: "child", color: inn.p_color, can_login: false, household_role: "medlem", created_at: naa() });
-    if (rpc === "lagre_avtale") {
-      if (!GJENTAS.includes(inn.p_recurrence)) return svar(400, { code: "23514", message: "events_recurrence_check" });
-      const felt = { title: inn.p_title, start_at: inn.p_start, end_at: inn.p_end, all_day: inn.p_all_day, location: inn.p_location, recurrence: inn.p_recurrence };
-      const e = inn.p_id ? db.events.find((x) => x.id === inn.p_id) : { id: randomUUID(), household_id: inn.p_household_id, import_id: null, color: "", created_at: naa() };
-      if (!inn.p_id) db.events.push(e);
-      Object.assign(e, felt);
-      db.event_members = [...db.event_members.filter((x) => x.event_id !== e.id), ...inn.p_members.map((member_id) => ({ event_id: e.id, member_id }))];
-      return svar(200, e.id);
-    }
+    const serieRpc = { lagre_avtale: lagreAvtale, endre_gang: endreGang, avlys_gang: avlysGang, angre_avlysning: angreAvlysning }[rpc];
+    if (serieRpc) { try { return svar(200, serieRpc(inn) ?? null); } catch (e) { return svar(400, { code: "P0001", message: e.message }); } }
     if (rpc === "rename_member") db.members.find((m) => m.id === inn.p_member_id).name = inn.p_name;
     return svar(200, { create_invite: "UGLE27", create_calendar_feed: "demo", check_rate_limit: true, varselnokler: [{ utloser: "demo".repeat(16), offentlig: par.publicKey, privat: par.privateKey }] }[rpc] ?? null);
   }
@@ -156,7 +179,7 @@ http.createServer(async (req, res) => {
       if (fins) Object.assign(fins, r, { id: fins.id }); else db[tabell].push(r);
     }
   } else if (req.method === "PATCH") { rader = db[tabell].filter(passer); rader.forEach((r) => Object.assign(r, inn));
-  } else if (req.method === "DELETE") { rader = db[tabell].filter(passer); db[tabell] = db[tabell].filter((r) => !rader.includes(r)); }
+  } else if (req.method === "DELETE") { rader = db[tabell].filter(passer); db[tabell] = db[tabell].filter((r) => !rader.includes(r) && !(r.serie_id && rader.some((x) => x.id === r.serie_id))); }
   if (req.method !== "GET" && !tilbake) return svar(req.method === "POST" ? 201 : 204);
   const ut = rader.map((r) => velg(r, u.searchParams.get("select")));
   if (!en) return svar(200, ut);
