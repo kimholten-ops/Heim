@@ -1,90 +1,61 @@
-# Heim – familieplanlegger (Next.js + Supabase)
+# Heim
 
-Webapp med innlogging, **delte husholdninger** og en delt handleliste som synker
-i **sanntid**. Grunnmuren du bygger resten på (kalender, gjøremål, måltider, ukepenger).
+Felles kalender, middager, handleliste og gjøremål for en familie. Next.js 15, Supabase og Tailwind.
 
-## Hva som er med
-- Next.js (App Router) + TypeScript + Tailwind, med **ekte ruting** (egen URL per skjerm)
-- Innlogging/registrering med Supabase Auth
-- **Delte husholdninger:** invitasjon med utløp (7 dager) og engangsbruk, bli med, bytt, og **forlat**
-- Opprett ny husholdning + pen tom-tilstand når du ikke er med i noen
-- Legg til barn (uten egen innlogging)
-- Delt handleliste med sanntid og **optimistisk UI** (føles umiddelbart, ruller tilbake ved feil)
-- Row Level Security – hver familie ser kun egne data
-- **Typesikkerhet** mot databasen via genererte typer
-- PWA (installerbar, cacher app-skallet)
+Heim er laget for å svare på tre spørsmål: hvem skal hvor, hva er til middag, og hva mangler vi.
+Alt som ikke hjelper med det, hører hjemme i en annen app. Det er ingen KI-funksjoner her.
 
----
+## Skjermene
 
-## Kom i gang (ca. 15 min)
+| Adresse | Hva |
+|---|---|
+| `/app` | I dag: uka, ett felt for å legge til, avtaler, middag, gjøremål og handleliste |
+| `/app/kalender` | Uke og måned, avtaler som gjentas, og flere avtaler på én gang fra en ukeplan |
+| `/app/maaltider` | Ukas middager, oppskrifter og handleliste av dem |
+| `/app/lister` | Handlelister som oppdateres hos alle samtidig |
+| `/app/gjoremal` | Gjøremål med frist, og husarbeid som går på rundgang |
+| `/app/familie` | Hvem som er med, invitasjoner og kalendere fra skole og lag |
 
-### 1. Forutsetninger
-Node.js 20+, en gratis Supabase-konto.
+## Prøv appen uten database
 
-### 2. Opprett Supabase-prosjekt
-Nytt prosjekt, **region i EU** (f.eks. Frankfurt).
-
-### 3. Kjør migrasjonene (i rekkefølge)
-I Supabase: **SQL Editor → New query**. Kjør filene i `supabase/migrations/`:
-1. `0001_init.sql`
-2. `0002_shared_households.sql`
-3. `0003_invites_and_membership.sql`
-
-> **Vane videre:** hver databaseendring = en ny nummerert fil (`0004_...`) i git.
-
-### 4. Hent nøkler
-**Project Settings → API**. Kopier `.env.local.example` til `.env.local`:
-```
-NEXT_PUBLIC_SUPABASE_URL=...
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-```
-
-### 5. (Dev) skru av e-postbekreftelse
-**Authentication → Sign In / Providers → Email** → av med "Confirm email" mens du tester.
-
-### 6. Kjør appen
 ```bash
-npm install
-npm run dev
+npm ci
+npm run demo:data   # den oppdiktede familien Ugleberg, på port 54321
+npm run demo        # i et annet vindu, åpne http://localhost:3000
 ```
-Åpne http://localhost:3000.
 
-### 7. Test deling i sanntid
-Familie → **Generer invitasjon** → kopier koden. I et inkognitovindu: registrer en ny
-bruker → Familie → **Bli med** med koden. Åpne **Lister** i begge vinduer og se synkingen.
+Logg inn med hvilken som helst e-post og passord. Alt ligger i minnet og er borte når du stopper.
+Det finnes ingen ekte opplysninger i `tests/`, og det skal det aldri gjøre.
 
----
-
-## Typer fra databasen (anbefalt)
-Klientene er allerede typet mot `src/types/supabase.ts`. Når du endrer databasen,
-regenerer typene fra ditt eget prosjekt (krever Supabase CLI – sett inn prosjekt-ID):
 ```bash
-npm run gen-types
+npm test            # regler for datoer, gjentakelser, tegn, oppskrifter og kalenderfiler
+npx tsc --noEmit
+npm run build
 ```
 
-## Struktur (etter refaktorering)
-- `supabase/migrations/*` – database, RLS, delings-/medlemsfunksjoner.
-- `src/app/app/layout.tsx` – laster husholdnings-kontekst én gang, viser bunnmeny, og
-  håndterer tom tilstand (`NoHousehold`).
-- `src/app/app/page.tsx` – Hjem. `…/lister`, `…/familie`, `…/kalender`, `…/gjoremal` – egne sider.
-- `src/components/HouseholdContext.tsx` – `useHousehold()`-hook (aktiv husholdning + medlemmer).
-- `src/components/BottomNav.tsx` – ruting med `next/link`.
-- `src/components/ShoppingList.tsx` – sanntidsliste med optimistisk UI.
-- `src/lib/supabase/*` – typede klienter (nettleser/server/middleware).
+## Tegnene
 
-### Databasefunksjoner (kalles via `supabase.rpc`)
-`create_invite(p_ttl_hours)`, `join_household(p_code)`, `set_active_household(p_hid)`,
-`add_child(p_name, p_color)`, `leave_household(p_hid)`, `create_household(p_name)`.
+Hver avtale, hvert gjøremål og hver middag får et utskåret tegn, som på en primstav. Da kan også de som ikke
+leser ennå, følge dagen. Tegnet velges av ord i tittelen, med vanlige regler i `src/lib/tegn.ts`.
 
-## Neste steg
-1. Kalender: `events` + `event_members` (egen `…/kalender`-side, samme mønster).
-2. Gjøremål: `todos` med ansvarlig, frist, prioritet.
-3. Varsling: `notifications` + push.
-4. Måltider og ukepenger.
-5. **Ekte offline-skriving:** PWA cacher app-skallet, men offline *endringer* som synker
-   senere krever en skrivekø (outbox) eller en synk-motor (f.eks. PowerSync/ElectricSQL).
+Nye tegn: legg svart-hvite PNG-er i en mappe og kjør `python3 scripts/tegn/lag_svg.py <mappe>`. Da oppdateres
+`public/tegn/` og `src/lib/tegn-filer.ts`. Legg så inn ordene som skal gi tegnet, og en linje i `tests/tegn.test.ts`.
+Tegningene er laget med en bildegenerator (KI) og gjort om til enfargede SVG-er. Appikonene lages med `node scripts/gen-icons.mjs`.
 
-## Notater
-- `@supabase/ssr` må være en nyere versjon (0.10+) for at databasetypene skal flyte
-  korrekt sammen med supabase-js 2.10x.
-- Du kan bruke **Claude Code** til å bygge videre og vedlikeholde prosjektet.
+## Utseende
+
+- Én mørk trykkfarge på kaldt papir, og gult bare på det som gjelder nå. Fargene står i `src/app/globals.css`.
+- Primstaven hadde en sommerside fra 14. april og en vinterside fra 14. oktober. Det har Heim også (`src/lib/sesong.ts`).
+- Hver i familien har sin farge og sin forbokstav (`src/lib/folk.ts`). Farge står aldri alene.
+- Skrift: Familjen Grotesk. Rette hjørner, ingen skygger, ingen kort.
+
+## Med ekte database
+
+1. Lag et Supabase-prosjekt i EU og kjør filene i `supabase/migrations/` i rekkefølge.
+2. Kopier `.env.local.example` til `.env.local` og fyll inn adressen og nøklene.
+3. `npm run dev`
+
+Hver endring i databasen er en ny nummerert fil i `supabase/migrations/`. Radnivå-sikkerhet (RLS) gjør at hver
+familie bare ser sitt eget.
+
+Varsler om avtaler sjekkes når noen i familien åpner appen. Det finnes ingen jobb på tjeneren som gjør det uten det.

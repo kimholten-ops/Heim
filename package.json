@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "node --import tsx --import ./tests/oppsett.mjs --test \"tests/**/*.test.ts\"",
+    "demo:data": "node tests/demo/server.mjs",
+    "demo": "node --env-file=tests/demo/.env node_modules/next/dist/bin/next dev",
     "gen-types": "supabase gen types typescript --project-id DIN_PROSJEKT_ID > src/types/supabase.ts"
   },
   "dependencies": {
@@ -21,7 +23,6 @@
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "recharts": "^3.9.2",
     "tailwind-merge": "^3.6.0",
     "undici": "^8.7.0",
     "web-push": "^3.6.7"

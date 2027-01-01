@@ -1,0 +1,66 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
+import { forekomster, type Forekomst } from "@/lib/gjentakelse";
+import { isoDag } from "@/lib/dato";
+
+type Db = SupabaseClient<Database>;
+export type HendelseRad = {
+  id: string; title: string; start_at: string; end_at: string; all_day: boolean;
+  location: string | null; recurrence: string; import_id: string | null;
+  event_members: { member_id: string }[];
+};
+export type Hendelse = Forekomst<HendelseRad>;
+
+const FELT = "id,title,start_at,end_at,all_day,location,recurrence,import_id,event_members(member_id)";
+
+/** Alle hendelser som berører tidsrommet, med gjentakelser regnet ut. */
+export async function hentHendelser(supabase: Db, householdId: string, fra: Date, til: Date): Promise<Hendelse[]> {
+  const [enkle, serier] = await Promise.all([
+    supabase.from("events").select(FELT).eq("household_id", householdId).eq("recurrence", "none")
+      .lte("start_at", til.toISOString()).gte("end_at", fra.toISOString()).order("start_at"),
+    supabase.from("events").select(FELT).eq("household_id", householdId).neq("recurrence", "none")
+      .lte("start_at", til.toISOString()),
+  ]);
+  return forekomster([...(enkle.data ?? []), ...(serier.data ?? [])] as unknown as HendelseRad[], fra, til);
+}
+
+/** Hendelsene på én dag. En tur over flere dager vises alle dagene. Heldags først, så etter klokka. */
+export function paaDag(hendelser: Hendelse[], dag: Date): Hendelse[] {
+  const d = isoDag(dag);
+  return hendelser
+    .filter((h) => isoDag(new Date(h.start_at)) <= d && isoDag(new Date(h.end_at)) >= d)
+    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+}
+
+type NyHendelse = { title: string; date: string; startTime: string | null; endTime: string | null; location: string | null; members?: string[] };
+
+export function enTimeEtter(tid: string): string {
+  const [h, m] = tid.split(":").map(Number);
+  return h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export async function lagreHendelse(supabase: Db, householdId: string, n: NyHendelse): Promise<boolean> {
+  const heldag = !n.startTime;
+  const { data, error } = await supabase.from("events").insert({
+    household_id: householdId, title: n.title, all_day: heldag, location: n.location, recurrence: "none",
+    start_at: new Date(`${n.date}T${heldag ? "00:00:00" : n.startTime}`).toISOString(),
+    end_at: new Date(`${n.date}T${heldag ? "23:59:59" : n.endTime ?? enTimeEtter(n.startTime!)}`).toISOString(),
+  }).select("id").single();
+  if (error || !data) return false;
+  if (n.members?.length) await supabase.from("event_members").insert(n.members.map((member_id) => ({ event_id: data.id, member_id })));
+  return true;
+}
+
+/** Id-en til den første lista, eller en ny hvis husholdningen ikke har noen. */
+export async function forsteListe(supabase: Db, householdId: string, slags: "gjoremal" | "handle"): Promise<string | null> {
+  if (slags === "gjoremal") {
+    const { data } = await supabase.from("todo_lists").select("id").eq("household_id", householdId).order("created_at").limit(1).maybeSingle();
+    if (data) return data.id;
+    const ny = await supabase.from("todo_lists").insert({ household_id: householdId, name: "Hjemme", icon: "", color: "#15324d" }).select("id").single();
+    return ny.data?.id ?? null;
+  }
+  const { data } = await supabase.from("lists").select("id").eq("household_id", householdId).eq("type", "shopping").order("created_at").limit(1).maybeSingle();
+  if (data) return data.id;
+  const ny = await supabase.from("lists").insert({ household_id: householdId, name: "Handleliste", type: "shopping" }).select("id").single();
+  return ny.data?.id ?? null;
+}

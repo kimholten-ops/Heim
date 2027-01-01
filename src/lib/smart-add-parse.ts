@@ -173,8 +173,10 @@ export function parseSmartAddText(text: string, now: Date = new Date()): SmartAd
       continue;
     }
 
-    const dateInfo = findDateInLine(line, now);
+    // Klokkeslettet tas ut først, ellers blir «kl 10.05» lest som 10. mai.
     const timeInfo = findTimeInLine(line);
+    const utenKlokke = timeInfo ? line.replace(timeInfo.matchText, " ") : line;
+    const dateInfo = findDateInLine(utenKlokke, now) ?? (timeInfo && !/kl/i.test(timeInfo.matchText) ? findDateInLine(line, now) : null);
     const location = extractLocation(line);
     const title = extractTitle(line, dateInfo?.matchText ?? null, timeInfo?.matchText ?? null, location);
 

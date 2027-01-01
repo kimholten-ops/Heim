@@ -44,3 +44,13 @@ test("klokkeslett", () => {
   assert.equal(en("Korps torsdag 17:30-19:00").endTime, "19:00");
   assert.equal(en("Korps torsdag kl. 17.30 til 19").endTime, "19:00");
 });
+
+test("klokkeslett med punktum leses ikke som en dato", () => {
+  const naa = new Date(2027, 1, 1, 7, 15);
+  const [a] = parseSmartAddText("Tannlege torsdag kl 10.05", naa);
+  assert.deepEqual([a.title, a.date, a.startTime], ["Tannlege", "2027-02-04", "10:05"]);
+  const [b] = parseSmartAddText("Ringe skolen kl 9.10", naa);
+  assert.deepEqual([b.title, b.date, b.startTime], ["Ringe skolen", null, "09:10"]);
+  const [c] = parseSmartAddText("Svømming 05.02 09.00-10.30", naa);
+  assert.deepEqual([c.date, c.startTime, c.endTime], ["2027-02-05", "09:00", "10:30"]);
+});

@@ -1,774 +1,224 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { useRouter } from "next/navigation";
-import { Plus, X, ChevronLeft, ChevronRight, ShoppingCart, BookOpen, Link as LinkIcon, Wand2, Clock, Users, Search } from "lucide-react";
-import { Card, SectionLabel, EmptyState } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Ark, Del, Feil, FolkValg, Hake, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg } from "@/components/ui";
+import { Tegn, TegnFor } from "@/components/tegn";
+import { dagsnavn, fraIso, isoDag, mandag, plussDager, stor, ukenummer } from "@/lib/dato";
+import { forsteListe } from "@/lib/hendelser";
 import { ingredientLines, mergeIngredients, type Ingredient } from "@/lib/ingredients";
+import { fornavn } from "@/lib/folk";
+import { cn } from "@/lib/utils";
 
-type Recipe = {
-  id: string; title: string; body: string | null; url: string | null;
-  image_url: string | null; servings: number | null; total_time_minutes: number | null;
-  ingredients: Ingredient[]; times_used: number;
+type Oppskrift = {
+  id: string; title: string; body: string | null; url: string | null; image_url: string | null;
+  servings: number | null; total_time_minutes: number | null; ingredients: Ingredient[]; times_used: number;
 };
-type Meal = {
-  id: string; date: string; title: string | null; cook_id: string | null;
-  notes: string | null; recipe_id: string | null;
-};
+type Middag = { id: string; date: string; title: string | null; cook_id: string | null; recipe_id: string | null };
+const TOM = { title: "", body: "", url: "", image_url: null as string | null, servings: "", tid: "", ingredients: [] as Ingredient[] };
 
-const DAY_NAMES = ["Man","Tir","Ons","Tor","Fre","Lør","Søn"];
-const PALETTE = ["#0d9488","#f59e0b","#7c5cff","#f97316","#12936b","#ef4444","#3b82f6","#ec4899"];
-
-function getMonday(d: Date): Date {
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  const mon = new Date(d);
-  mon.setDate(d.getDate() + diff);
-  mon.setHours(0, 0, 0, 0);
-  return mon;
-}
-function addDays(d: Date, n: number): Date {
-  const r = new Date(d); r.setDate(r.getDate() + n); return r;
-}
-function toDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-}
-function fmtWeek(mon: Date): string {
-  const sun = addDays(mon, 6);
-  const fmt = (d: Date) => d.toLocaleDateString("nb-NO", { day: "numeric", month: "short" });
-  return `${fmt(mon)} – ${fmt(sun)}`;
-}
-
-export default function MaaltiderClient({
-  householdId, initialRecipes, initialMeals,
-}: {
-  householdId: string | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  initialRecipes: any[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  initialMeals: any[];
-}) {
+export default function MaaltiderClient() {
   const [supabase] = useState(() => createClient());
-  const { members } = useHousehold();
-  const router = useRouter();
+  const { household, members, myHouseholdRole } = useHousehold();
+  const gjest = myHouseholdRole === "gjest";
+  const [man, setMan] = useState(() => mandag(new Date()));
+  const [middager, setMiddager] = useState<Middag[]>([]);
+  const [oppskrifter, setOppskrifter] = useState<Oppskrift[]>([]);
+  const [laster, setLaster] = useState(true);
+  const manMs = man.getTime();
 
-  const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
-  const [recipes, setRecipes] = useState<Recipe[]>(initialRecipes as Recipe[]);
-  const [meals, setMeals] = useState<Meal[]>(initialMeals as Meal[]);
+  const hentUke = useCallback(async () => {
+    const { data } = await supabase.from("meals").select("id, date, title, cook_id, recipe_id").eq("household_id", household.id)
+      .gte("date", isoDag(new Date(manMs))).lte("date", isoDag(plussDager(new Date(manMs), 6)));
+    setMiddager((data ?? []) as Middag[]); setLaster(false);
+  }, [supabase, household.id, manMs]);
+  useEffect(() => { hentUke(); }, [hentUke]);
+  useEffect(() => {
+    supabase.from("recipes").select("id, title, body, url, image_url, servings, total_time_minutes, ingredients, times_used")
+      .eq("household_id", household.id).order("times_used", { ascending: false }).then(({ data }) => setOppskrifter((data ?? []) as Oppskrift[]));
+  }, [supabase, household.id]);
 
-  // Meal edit sheet
-  const [editDay, setEditDay] = useState<string | null>(null);
-  const [editMeal, setEditMeal] = useState<Meal | null>(null);
-  const [mTitle, setMTitle] = useState("");
-  const [mRecipeId, setMRecipeId] = useState<string>("");
-  const [mRecipeSearch, setMRecipeSearch] = useState("");
-  const [mCookId, setMCookId] = useState<string>("");
-  const [mNotes, setMNotes] = useState("");
-  const [mSaving, setMSaving] = useState(false);
+  const rettFor = (m?: Middag) => m?.title || oppskrifter.find((o) => o.id === m?.recipe_id)?.title;
 
-  // Recipe bank search
-  const [recipeSearch, setRecipeSearch] = useState("");
+  /* ── Velg middag for en dag ── */
+  const [dag, setDag] = useState<string | null>(null);
+  const [rett, setRett] = useState("");
+  const [oppskriftId, setOppskriftId] = useState<string | null>(null);
+  const [kokk, setKokk] = useState<string[]>([]);
+  const [feil, setFeil] = useState<string | null>(null);
+  const dagens = middager.find((m) => m.date === dag);
 
-  // Add ingredients to shopping list
-  const [addToList, setAddToList] = useState<{ lines: string[]; label: string } | null>(null);
-  const [shoppingLists, setShoppingLists] = useState<{ id: string; name: string }[] | null>(null);
-  const [selectedListId, setSelectedListId] = useState<string>("");
-  const [newListName, setNewListName] = useState("");
-  const [addingToList, setAddingToList] = useState(false);
-  const [addToListDone, setAddToListDone] = useState(false);
-
-  // Recipe sheet
-  const [showRecipeForm, setShowRecipeForm] = useState(false);
-  const [editRecipe, setEditRecipe] = useState<Recipe | null>(null);
-  const [rTitle, setRTitle] = useState("");
-  const [rBody, setRBody] = useState("");
-  const [rUrl, setRUrl] = useState("");
-  const [rImageUrl, setRImageUrl] = useState<string | null>(null);
-  const [rServings, setRServings] = useState<string>("");
-  const [rTotalTime, setRTotalTime] = useState<string>("");
-  const [rIngredients, setRIngredients] = useState<Ingredient[]>([]);
-  const [rSaving, setRSaving] = useState(false);
-  const [viewRecipe, setViewRecipe] = useState<Recipe | null>(null);
-
-  // Import fra lenke
-  const [showImport, setShowImport] = useState(false);
-  const [importUrl, setImportUrl] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-
-  const memberColorMap = Object.fromEntries(members.map((m, i) => [m.id, PALETTE[i % PALETTE.length]]));
-
-  // Fetch meals for current week
-  const fetchMeals = useCallback(async () => {
-    if (!householdId) return;
-    const end = addDays(weekStart, 13);
-    const { data } = await supabase.from("meals").select("id, date, title, cook_id, notes, recipe_id")
-      .eq("household_id", householdId)
-      .gte("date", toDateStr(weekStart))
-      .lte("date", toDateStr(end));
-    setMeals((data ?? []) as Meal[]);
-  }, [householdId, weekStart, supabase]);
-
-  function openEdit(dateStr: string) {
-    const existing = meals.find(m => m.date === dateStr);
-    setEditDay(dateStr);
-    setEditMeal(existing ?? null);
-    setMTitle(existing?.title ?? "");
-    setMRecipeId(existing?.recipe_id ?? "");
-    setMRecipeSearch("");
-    setMCookId(existing?.cook_id ?? "");
-    setMNotes(existing?.notes ?? "");
+  function velgDag(iso: string) {
+    if (gjest) return;
+    const m = middager.find((x) => x.date === iso);
+    setDag(iso); setRett(rettFor(m) ?? ""); setOppskriftId(m?.recipe_id ?? null); setKokk(m?.cook_id ? [m.cook_id] : []); setFeil(null);
   }
-
-  async function saveMeal(e: React.FormEvent) {
+  async function lagreMiddag(e: React.FormEvent) {
     e.preventDefault();
-    if (!editDay || !householdId) return;
-    setMSaving(true);
-    const recipe = recipes.find(r => r.id === mRecipeId);
-    const payload = {
-      household_id: householdId, date: editDay,
-      title: mTitle.trim() || recipe?.title || null,
-      recipe_id: mRecipeId || null,
-      cook_id: mCookId || null,
-      notes: mNotes.trim() || null,
-    };
-    if (editMeal) {
-      await supabase.from("meals").update(payload).eq("id", editMeal.id);
-    } else {
-      await supabase.from("meals").insert(payload);
-    }
-    if (mRecipeId && !editMeal?.recipe_id) {
-      await supabase.from("recipes").update({ times_used: (recipe?.times_used ?? 0) + 1 }).eq("id", mRecipeId);
-      setRecipes(prev => prev.map(r => r.id === mRecipeId ? { ...r, times_used: r.times_used + 1 } : r));
-    }
-    setMSaving(false); setEditDay(null);
-    await fetchMeals();
+    const felt = { household_id: household.id, date: dag!, title: rett.trim(), recipe_id: oppskriftId, cook_id: kokk[0] ?? null };
+    const { error } = dagens ? await supabase.from("meals").update(felt).eq("id", dagens.id) : await supabase.from("meals").insert(felt);
+    if (error) { setFeil("Middagen ble ikke lagret. Prøv igjen."); return; }
+    const o = oppskrifter.find((x) => x.id === oppskriftId);
+    if (o && dagens?.recipe_id !== o.id) await supabase.from("recipes").update({ times_used: o.times_used + 1 }).eq("id", o.id);
+    setDag(null); hentUke();
+  }
+  async function fjernMiddag() { if (dagens) await supabase.from("meals").delete().eq("id", dagens.id); setDag(null); hentUke(); }
+  const forslag = oppskrifter.filter((o) => !rett.trim() || o.id === oppskriftId || o.title.toLowerCase().includes(rett.trim().toLowerCase())).slice(0, 8);
+
+  /* ── Fra middag til handleliste ── */
+  const [handle, setHandle] = useState<{ tekst: string; med: boolean }[] | null>(null);
+  const [lagtTil, setLagtTil] = useState<string | null>(null);
+  const aapneHandle = (ing: Ingredient[]) => { setFeil(null); setHandle(ingredientLines(mergeIngredients(ing)).map((tekst) => ({ tekst, med: true }))); };
+  // Middager som er spist, skal ikke handles til.
+  const ukasIngredienser = middager.filter((m) => m.date >= isoDag(new Date())).flatMap((m) => oppskrifter.find((o) => o.id === m.recipe_id)?.ingredients ?? []);
+  async function lagreHandle() {
+    const valgt = handle!.filter((x) => x.med).map((x) => x.tekst);
+    const liste = await forsteListe(supabase, household.id, "handle");
+    const feilet = !liste || (await supabase.from("list_items").insert(valgt.map((text) => ({ id: crypto.randomUUID(), list_id: liste, text })))).error;
+    if (feilet) { setFeil("Varene ble ikke lagt til. Prøv igjen."); return; }
+    setHandle(null); setLagtTil(valgt.length === 1 ? "1 vare står på handlelista." : `${valgt.length} varer står på handlelista.`);
   }
 
-  async function deleteMeal() {
-    if (!editMeal) return;
-    await supabase.from("meals").delete().eq("id", editMeal.id);
-    setEditDay(null);
-    await fetchMeals();
+  /* ── Oppskrifter ── */
+  const [vis, setVis] = useState<Oppskrift | null>(null);
+  const [skjema, setSkjema] = useState<{ id: string | null } | null>(null);
+  const [o, setO] = useState(TOM);
+  const [henter, setHenter] = useState(false);
+  const [sok, setSok] = useState("");
+  function rediger(x: Oppskrift | null) {
+    setFeil(null); setVis(null); setSkjema({ id: x?.id ?? null });
+    setO(x ? { title: x.title, body: x.body ?? "", url: x.url ?? "", image_url: x.image_url, servings: x.servings ? String(x.servings) : "", tid: x.total_time_minutes ? String(x.total_time_minutes) : "", ingredients: [...(x.ingredients ?? [])] } : TOM);
   }
-
-  async function openAddToList(items: Ingredient[], label: string) {
-    const lines = ingredientLines(mergeIngredients(items));
-    if (lines.length === 0) return;
-    setAddToList({ lines, label });
-    setNewListName(""); setAddToListDone(false);
-    if (shoppingLists === null && householdId) {
-      const { data } = await supabase.from("lists").select("id, name")
-        .eq("household_id", householdId).eq("type", "shopping").order("created_at");
-      const found = data ?? [];
-      setShoppingLists(found);
-      setSelectedListId(found.length > 0 ? found[0].id : "__new__");
-    } else {
-      setSelectedListId(shoppingLists && shoppingLists.length > 0 ? shoppingLists[0].id : "__new__");
-    }
-  }
-
-  async function confirmAddToList() {
-    if (!addToList || !householdId || !selectedListId) return;
-    setAddingToList(true);
-    let listId = selectedListId;
-    if (listId === "__new__") {
-      const n = newListName.trim() || "Handleliste";
-      const { data } = await supabase.from("lists").insert({ household_id: householdId, name: n, type: "shopping" }).select().single();
-      if (!data) { setAddingToList(false); return; }
-      const created = data as { id: string; name: string };
-      listId = created.id;
-      setShoppingLists(prev => [...(prev ?? []), created]);
-    }
-    const rows = addToList.lines.map(text => ({ id: crypto.randomUUID(), list_id: listId, text }));
-    await supabase.from("list_items").insert(rows);
-    setSelectedListId(listId);
-    setAddingToList(false);
-    setAddToListDone(true);
-  }
-
-  function generateList() {
-    const weekMeals = meals.filter(m => {
-      const d = new Date(m.date);
-      return d >= weekStart && d <= addDays(weekStart, 6) && m.recipe_id;
-    });
-    const allIngredients = weekMeals.flatMap(m => {
-      const recipe = recipes.find(r => r.id === m.recipe_id);
-      return recipe ? recipe.ingredients : [];
-    });
-    if (ingredientLines(mergeIngredients(allIngredients)).length === 0) {
-      alert("Ingen av middagene denne uken har oppskrift med ingredienser.");
-      return;
-    }
-    openAddToList(allIngredients, `Ukesplanen (${fmtWeek(weekStart)})`);
-  }
-
-  // ── Recipe form ──
-  function openNewRecipe() {
-    setEditRecipe(null); setRTitle(""); setRBody(""); setRUrl("");
-    setRImageUrl(null); setRServings(""); setRTotalTime(""); setRIngredients([]);
-    setShowImport(false); setImportUrl(""); setImportError(null);
-    setShowRecipeForm(true);
-  }
-  function openEditRecipe(r: Recipe) {
-    setEditRecipe(r); setRTitle(r.title); setRBody(r.body ?? "");
-    setRUrl(r.url ?? ""); setRImageUrl(r.image_url ?? null);
-    setRServings(r.servings != null ? String(r.servings) : "");
-    setRTotalTime(r.total_time_minutes != null ? String(r.total_time_minutes) : "");
-    setRIngredients([...(r.ingredients ?? [])]);
-    setShowImport(false); setImportUrl(""); setImportError(null);
-    setShowRecipeForm(true);
-  }
-
-  async function runImport() {
-    if (!importUrl.trim()) return;
-    setImporting(true); setImportError(null);
+  async function hentFraLenke() {
+    setHenter(true); setFeil(null);
     try {
-      const res = await fetch("/api/recipe-import", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: importUrl.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setRUrl(importUrl.trim());
-        if (data?.error === "no_structured_data") {
-          setImportError("Fant ingen strukturert oppskrift-data på denne siden. Fyll ut skjemaet under manuelt — lenken er allerede lagret som kilde.");
-        } else {
-          setImportError(data?.error ?? "Klarte ikke hente oppskriften.");
-        }
-        return;
-      }
-      const r = data.recipe;
-      setRTitle(r.title ?? "");
-      setRBody(r.body ?? "");
-      setRUrl(r.url ?? importUrl.trim());
-      setRImageUrl(r.image_url ?? null);
-      setRServings(r.servings != null ? String(r.servings) : "");
-      setRTotalTime(r.total_time_minutes != null ? String(r.total_time_minutes) : "");
-      setRIngredients(Array.isArray(r.ingredients) && r.ingredients.length ? r.ingredients : []);
-      setShowImport(false);
-    } catch {
-      setImportError("Klarte ikke hente oppskriften. Sjekk lenken og prøv igjen.");
-    } finally {
-      setImporting(false);
-    }
+      const svar = await fetch("/api/recipe-import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: o.url.trim() }) });
+      const d = await svar.json();
+      if (!svar.ok) { setFeil(d?.error === "no_structured_data" ? "Siden har ikke oppskriften i et format vi kan lese. Skriv den inn under. Lenken er lagret." : d?.error ?? "Fikk ikke hentet oppskriften."); return; }
+      const r = d.recipe;
+      setO((x) => ({ ...x, title: r.title ?? x.title, body: r.body ?? "", image_url: r.image_url ?? null, servings: r.servings ? String(r.servings) : "", tid: r.total_time_minutes ? String(r.total_time_minutes) : "", ingredients: r.ingredients ?? [] }));
+    } catch { setFeil("Fikk ikke hentet oppskriften. Sjekk lenken og prøv igjen."); } finally { setHenter(false); }
   }
-
-  async function saveRecipe(e: React.FormEvent) {
+  async function lagreOppskrift(e: React.FormEvent) {
     e.preventDefault();
-    if (!rTitle.trim() || !householdId) return;
-    setRSaving(true);
-    const payload = {
-      household_id: householdId, title: rTitle.trim(),
-      body: rBody.trim() || null, url: rUrl.trim() || null,
-      image_url: rImageUrl || null,
-      servings: rServings.trim() ? Number(rServings) : null,
-      total_time_minutes: rTotalTime.trim() ? Number(rTotalTime) : null,
-      ingredients: rIngredients.filter(i => i.name.trim()),
-    };
-    if (editRecipe) {
-      await supabase.from("recipes").update(payload).eq("id", editRecipe.id);
-      setRecipes(prev => prev.map(r => r.id === editRecipe.id ? { ...r, ...payload } : r));
-    } else {
-      const { data } = await supabase.from("recipes").insert({ ...payload, times_used: 0 }).select().single();
-      if (data) setRecipes(prev => [data as Recipe, ...prev]);
-    }
-    setRSaving(false); setShowRecipeForm(false); setEditRecipe(null);
+    const felt = { household_id: household.id, title: o.title.trim(), body: o.body.trim() || null, url: o.url.trim() || null, image_url: o.image_url, servings: Number(o.servings) || null, total_time_minutes: Number(o.tid) || null, ingredients: o.ingredients.filter((i) => i.name.trim()) };
+    const { data, error } = skjema!.id
+      ? await supabase.from("recipes").update(felt).eq("id", skjema!.id).select().single()
+      : await supabase.from("recipes").insert({ ...felt, times_used: 0 }).select().single();
+    if (error || !data) { setFeil("Oppskriften ble ikke lagret. Prøv igjen."); return; }
+    setOppskrifter((alle) => (skjema!.id ? alle.map((x) => (x.id === data.id ? (data as Oppskrift) : x)) : [data as Oppskrift, ...alle])); setSkjema(null);
   }
-
-  async function deleteRecipe(id: string) {
-    if (!confirm("Slett oppskrift?")) return;
-    await supabase.from("recipes").delete().eq("id", id);
-    setRecipes(prev => prev.filter(r => r.id !== id));
-    setViewRecipe(null); setShowRecipeForm(false);
+  async function slettOppskrift(x: Oppskrift) {
+    if (!confirm(`Slette oppskriften «${x.title}»?`)) return;
+    await supabase.from("recipes").delete().eq("id", x.id); setOppskrifter((alle) => alle.filter((y) => y.id !== x.id)); setVis(null);
   }
-
-  function addIngredient() { setRIngredients(prev => [...prev, { name: "", amount: "", unit: "" }]); }
-  function updateIng(i: number, field: keyof Ingredient, val: string) {
-    setRIngredients(prev => prev.map((ing, idx) => idx === i ? { ...ing, [field]: val } : ing));
-  }
-  function removeIng(i: number) { setRIngredients(prev => prev.filter((_, idx) => idx !== i)); }
-
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const hasMeals = meals.some(m => {
-    const d = new Date(m.date);
-    return d >= weekStart && d <= addDays(weekStart, 6);
-  });
+  const ing = (i: number, d: Partial<Ingredient>) => setO((x) => ({ ...x, ingredients: x.ingredients.map((y, n) => (n === i ? { ...y, ...d } : y)) }));
+  const treff = oppskrifter.filter((x) => x.title.toLowerCase().includes(sok.trim().toLowerCase()));
+  const idag = isoDag(new Date());
 
   return (
-    <div className="max-w-[420px] mx-auto">
-      {/* Header */}
-      <div className="px-[18px] pt-[14px] pb-4 flex items-start justify-between">
-        <div>
-          <p className="text-[12.5px] font-[600] text-text-3 tracking-[0.02em]">Familiens middager</p>
-          <h1 className="text-[27px] font-[700] tracking-tight27 text-fg mt-[3px] leading-[1.05]">Måltider</h1>
-        </div>
-      </div>
+    <div className="px-5">
+      <Topp tittel="Middag" under={`Uke ${ukenummer(man)}`}>
+        <IkonKnapp navn="Forrige uke" onClick={() => setMan(plussDager(man, -7))}><ChevronLeft size={28} strokeWidth={2.4} /></IkonKnapp>
+        <IkonKnapp navn="Neste uke" onClick={() => setMan(plussDager(man, 7))}><ChevronRight size={28} strokeWidth={2.4} /></IkonKnapp>
+      </Topp>
 
-      <div className="px-[18px] pb-28 space-y-5">
-
-        {/* Week navigator */}
-        <div className="flex items-center justify-between">
-          <button onClick={() => { setWeekStart(w => addDays(w, -7)); setTimeout(fetchMeals, 0); }}
-            className="w-9 h-9 flex items-center justify-center rounded-full bg-surface border border-border shadow-card hover:bg-surface-2 transition-colors">
-            <ChevronLeft size={18} strokeWidth={2} />
+      {laster ? <Laster /> : Array.from({ length: 7 }, (_, i) => plussDager(man, i)).map((d) => {
+        const iso = isoDag(d), m = middager.find((x) => x.date === iso), navn = rettFor(m), her = iso === idag;
+        return (
+          <button key={iso} type="button" onClick={() => velgDag(iso)}
+            className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-4 px-5 text-left", her ? "bg-blekk py-4 text-ark" : "border-t-2 border-strek py-2.5", iso < idag && "opacity-60")}>
+            <span className="w-[74px] flex-shrink-0 font-semibold">{her ? "I dag" : stor(d.toLocaleDateString("nb-NO", { weekday: "long" }))}</span>
+            <span className="min-w-0 flex-1">
+              {navn ? <span className={cn("block font-bold leading-tight", her ? "text-[24px]" : "text-[19px]")}>{navn}</span> : <span className={her ? "" : "text-blekk-2"}>{gjest ? "Ikke bestemt" : "Velg middag"}</span>}
+            </span>
+            <Stempler folk={members.filter((x) => x.id === m?.cook_id)} />
+            {navn ? <TegnFor tekst={navn} slags="middag" size={her ? 76 : 48} /> : <span className="flex h-[48px] w-[48px] items-center justify-center"><Plus size={22} strokeWidth={2.6} /></span>}
           </button>
-          <span className="text-[14px] font-[600] text-fg">{fmtWeek(weekStart)}</span>
-          <button onClick={() => { setWeekStart(w => addDays(w, 7)); setTimeout(fetchMeals, 0); }}
-            className="w-9 h-9 flex items-center justify-center rounded-full bg-surface border border-border shadow-card hover:bg-surface-2 transition-colors">
-            <ChevronRight size={18} strokeWidth={2} />
-          </button>
-        </div>
+        );
+      })}
 
-        {/* Week plan */}
-        <div>
-          <SectionLabel title="Ukeplan" />
-          <div className="space-y-2">
-            {weekDays.map((day, i) => {
-              const dateStr = toDateStr(day);
-              const meal = meals.find(m => m.date === dateStr);
-              const recipe = meal?.recipe_id ? recipes.find(r => r.id === meal.recipe_id) : null;
-              const displayTitle = meal?.title || recipe?.title;
-              const cook = meal?.cook_id ? members.find(m => m.id === meal.cook_id) : null;
-              const isToday = dateStr === toDateStr(new Date());
+      {!gjest && ukasIngredienser.length > 0 && <button className="knapp mt-5 w-full" onClick={() => aapneHandle(ukasIngredienser)}><Tegn navn="nett" size={28} />Lag handleliste for uka</button>}
+      <div aria-live="polite">{lagtTil && <p className="mt-3 font-semibold">{lagtTil}</p>}</div>
 
-              return (
-                <button key={dateStr} onClick={() => openEdit(dateStr)}
-                  className={cn(
-                    "w-full flex items-center gap-3 rounded-[16px] px-4 py-3 text-left transition-all",
-                    displayTitle
-                      ? "bg-surface border border-border shadow-card hover:shadow-md"
-                      : "bg-surface/60 border-2 border-dashed border-border hover:border-accent hover:bg-surface"
-                  )}>
-                  {/* Date tile */}
-                  <div className={cn(
-                    "w-[46px] h-[46px] rounded-[13px] flex flex-col items-center justify-center flex-shrink-0",
-                    isToday ? "bg-accent text-white" : "bg-surface-2"
-                  )}>
-                    <span className={cn("text-[17px] font-[700] leading-none", isToday ? "text-white" : "text-fg")}>
-                      {day.getDate()}
-                    </span>
-                    <span className={cn("text-[10px] font-[600] uppercase tracking-[0.04em] mt-[2px]", isToday ? "text-white/80" : "text-text-3")}>
-                      {DAY_NAMES[i]}
-                    </span>
-                  </div>
-
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    {displayTitle ? (
-                      <>
-                        <p className="text-[15px] font-[600] text-fg truncate">{displayTitle}</p>
-                        <div className="flex items-center gap-2 mt-[2px] text-[12.5px] text-text-2">
-                          {recipe && <span className="flex items-center gap-1"><BookOpen size={11} /> Oppskrift</span>}
-                          {cook && (
-                            <span className="flex items-center gap-1.5">
-                              <span className="w-[14px] h-[14px] rounded-full flex-shrink-0"
-                                style={{ background: memberColorMap[cook.id] ?? "var(--accent)" }} />
-                              {cook.name.split(" ")[0]} lager
-                            </span>
-                          )}
-                          {meal?.notes && <span className="truncate text-text-3">{meal.notes}</span>}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-[14px] text-text-3">+ Legg til middag</p>
-                    )}
-                  </div>
-
-                  {displayTitle && (
-                    <ChevronRight size={16} className="text-text-3 flex-shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Generate shopping list */}
-        {hasMeals && (
-          <button onClick={generateList}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-accent text-white rounded-[13px] font-[600] text-[15px] hover:opacity-90 active:scale-[.98] transition-all">
-            <ShoppingCart size={17} strokeWidth={2} />
-            Legg ingredienser til handleliste
-          </button>
+      <Del tittel="Oppskrifter" hoyre={!gjest && <button className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold" onClick={() => rediger(null)}><Plus size={20} strokeWidth={2.6} />Ny</button>}>
+        {!oppskrifter.length ? <Tomt tegn="visp">Legg inn rettene dere lager ofte. Da kan uka bli en handleliste med ett trykk.</Tomt> : (
+          <>
+            {oppskrifter.length > 8 && <input aria-label="Søk i oppskriftene" className="felt mb-2" placeholder="Søk" value={sok} onChange={(e) => setSok(e.target.value)} />}
+            {treff.map((x) => (
+              <button key={x.id} type="button" onClick={() => setVis(x)} className="flex w-full items-center gap-3 border-t-2 border-strek py-2 text-left">
+                <TegnFor tekst={x.title} slags="middag" size={42} /><span className="flex-1 text-[18px] font-semibold">{x.title}</span>
+                {x.total_time_minutes && <span className="text-blekk-2">{x.total_time_minutes} min</span>}
+              </button>
+            ))}
+          </>
         )}
+      </Del>
 
-        {/* Recipe bank */}
-        <div>
-          <div className="flex items-center justify-between px-1 pb-2">
-            <SectionLabel title="Oppskriftsbank" />
-            <button onClick={openNewRecipe}
-              className="flex items-center gap-1 text-[13px] font-[600] text-accent hover:opacity-80 transition-opacity">
-              <Plus size={13} strokeWidth={2.5} /> Ny
-            </button>
+      <Ark apent={!!dag} onLukk={() => setDag(null)} tittel={dag ? `Middag ${dagsnavn(fraIso(dag)).toLowerCase()}` : ""}>
+        <form onSubmit={lagreMiddag} className="space-y-4">
+          <div className="flex items-center gap-3">
+            <input aria-label="Hva blir det til middag?" className="felt text-[18px]" autoFocus placeholder="Hva blir det til middag?" value={rett} onChange={(e) => { setRett(e.target.value); setOppskriftId(null); }} />
+            <TegnFor tekst={rett} slags="middag" size={52} />
           </div>
+          {forslag.length > 0 && <div><Merke>Fra oppskriftene</Merke><div className="flex flex-wrap gap-2">{forslag.map((x) => <Valg key={x.id} paa={x.id === oppskriftId} onClick={() => { setOppskriftId(x.id); setRett(x.title); }}>{x.title}</Valg>)}</div></div>}
+          <div><Merke>Hvem lager mat?</Merke><FolkValg folk={members} valgt={kokk} onEndre={setKokk} flere={false} /></div>
+          {feil && <Feil>{feil}</Feil>}
+          <div className="flex gap-2"><button className="knapp flex-1" disabled={!rett.trim()}>Lagre middagen</button>{dagens && <button type="button" className="knapp knapp-lett" onClick={fjernMiddag}>Fjern</button>}</div>
+        </form>
+      </Ark>
 
-          {recipes.length === 0 ? (
-            <Card>
-              <EmptyState icon={<BookOpen size={18} strokeWidth={1.7} />}
-                text="Ingen oppskrifter ennå — legg til din første." />
-            </Card>
-          ) : (
-            <>
-              {recipes.length > 5 && (
-                <div className="relative mb-2">
-                  <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-3" />
-                  <input type="text" placeholder="Søk i oppskrifter…" value={recipeSearch}
-                    onChange={e => setRecipeSearch(e.target.value)}
-                    className="w-full rounded-[13px] border border-border bg-surface pl-9 pr-4 py-2.5 text-[14px] placeholder:text-text-3 outline-none focus:border-accent" />
-                </div>
-              )}
-              {(() => {
-                const q = recipeSearch.trim().toLowerCase();
-                const filtered = q ? recipes.filter(r => r.title.toLowerCase().includes(q)) : recipes;
-                if (filtered.length === 0) {
-                  return <p className="text-[13px] text-text-3 px-1 py-3">Ingen oppskrifter matcher «{recipeSearch}».</p>;
-                }
-                return (
-            <div className="grid grid-cols-2 gap-2">
-              {filtered.map(r => (
-                <button key={r.id} onClick={() => setViewRecipe(r)}
-                  className="bg-surface border border-border rounded-[16px] shadow-card overflow-hidden text-left hover:shadow-md active:scale-[.98] transition-all">
-                  {r.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={r.image_url} alt="" className="w-full h-24 object-cover" />
-                  )}
-                  <div className="p-3.5">
-                    <p className="text-[14.5px] font-[600] text-fg leading-tight truncate">{r.title}</p>
-                    <div className="flex items-center gap-2 flex-wrap text-[12px] text-text-3 mt-1">
-                      {r.servings && <span className="flex items-center gap-1"><Users size={10} /> {r.servings}</span>}
-                      {r.total_time_minutes && <span className="flex items-center gap-1"><Clock size={10} /> {r.total_time_minutes} min</span>}
-                      {!r.servings && !r.total_time_minutes && <span>{r.ingredients?.length ?? 0} ingredienser</span>}
-                      {r.times_used > 0 && <span>· {r.times_used}× brukt</span>}
-                    </div>
-                    {r.url && <span className="flex items-center gap-1 text-[11px] text-accent mt-1"><LinkIcon size={10} /> Lenke</span>}
-                  </div>
-                </button>
-              ))}
-            </div>
-                );
-              })()}
-            </>
-          )}
-        </div>
-      </div>
+      <Ark apent={!!handle} onLukk={() => setHandle(null)} tittel="Hva mangler dere?">
+        <p className="text-blekk-2">Ta bort det dere har hjemme.</p>
+        {handle?.map((v, i) => (
+          <label key={v.tekst} className="flex min-h-[50px] cursor-pointer items-center gap-3 border-b-2 border-strek">
+            <Hake paa={v.med} navn={v.tekst} onClick={() => setHandle((alle) => alle!.map((x, n) => (n === i ? { ...x, med: !x.med } : x)))} /><span className={v.med ? "text-[18px] font-semibold" : "text-[18px] text-blekk-2 line-through"}>{v.tekst}</span>
+          </label>
+        ))}
+        {feil && <Feil>{feil}</Feil>}
+        <button className="knapp mt-5 w-full" disabled={!handle?.some((x) => x.med)} onClick={lagreHandle}>Legg {handle?.filter((x) => x.med).length} på handlelista</button>
+      </Ark>
 
-      {/* ── Meal edit sheet ── */}
-      {editDay && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-sm" onClick={() => setEditDay(null)}>
-          <div className="bg-white rounded-t-[24px] p-5 pb-10 max-h-[88vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-border rounded-full mx-auto mb-5" />
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-[19px] font-[700] text-fg">
-                {DAY_NAMES[weekDays.findIndex(d => toDateStr(d) === editDay)]}
-                {" · "}{new Date(editDay).getDate()}.
-              </h2>
-              {editMeal && (
-                <button onClick={deleteMeal} className="text-[13px] text-rose-500 hover:text-rose-700 font-[550]">Slett</button>
-              )}
-            </div>
+      <Ark apent={!!vis} onLukk={() => setVis(null)} tittel={vis?.title ?? ""}>
+        {vis && (
+          <>
+            <div className="flex items-center gap-4"><TegnFor tekst={vis.title} slags="middag" size={92} /><div className="text-[17px]">{vis.servings && <p>{vis.servings} porsjoner</p>}{vis.total_time_minutes && <p>{vis.total_time_minutes} minutter</p>}
+              {vis.url && <a href={vis.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold underline underline-offset-4">Åpne siden<ExternalLink size={16} /></a>}</div></div>
+            {vis.ingredients?.length > 0 && <><h3 className="mt-5 text-[19px] font-bold">Ingredienser</h3><ul className="mt-1 text-[17px]">{ingredientLines(vis.ingredients).map((l, i) => <li key={i} className="border-b border-strek py-1.5">{l}</li>)}</ul></>}
+            {vis.body && <><h3 className="mt-5 text-[19px] font-bold">Slik gjør du</h3><p className="mt-1 whitespace-pre-wrap text-[17px] leading-relaxed">{vis.body}</p></>}
+            {!gjest && <div className="mt-6 space-y-2">
+              {vis.ingredients?.length > 0 && <button className="knapp w-full" onClick={() => { aapneHandle(vis.ingredients); setVis(null); }}>Legg på handlelista</button>}
+              <div className="flex gap-2"><button className="knapp knapp-lett flex-1" onClick={() => rediger(vis)}>Endre</button><button className="knapp knapp-lett flex-1" onClick={() => slettOppskrift(vis)}>Slett</button></div>
+            </div>}
+          </>
+        )}
+      </Ark>
 
-            <form onSubmit={saveMeal} className="space-y-4">
-              {/* Recipe picker */}
-              <div>
-                <p className="text-[11px] font-[600] text-text-3 mb-2 uppercase tracking-wide12">Velg fra oppskriftsbank</p>
-                {recipes.length > 5 && (
-                  <div className="relative mb-2">
-                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-3" />
-                    <input type="text" placeholder="Søk…" value={mRecipeSearch}
-                      onChange={e => setMRecipeSearch(e.target.value)}
-                      className="w-full rounded-[10px] border border-border bg-surface pl-8 pr-3 py-2 text-[13.5px] placeholder:text-text-3 outline-none focus:border-accent" />
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setMRecipeId("")}
-                    className={cn("px-3 py-1.5 rounded-chip border text-[13px] font-[550] transition-all",
-                      !mRecipeId ? "bg-fg text-white border-fg" : "border-border text-fg")}>
-                    Ingen
-                  </button>
-                  {recipes
-                    .filter(r => !mRecipeSearch.trim() || r.title.toLowerCase().includes(mRecipeSearch.trim().toLowerCase()))
-                    .map(r => (
-                    <button key={r.id} type="button" onClick={() => { setMRecipeId(r.id); setMTitle(""); }}
-                      className={cn("px-3 py-1.5 rounded-chip border text-[13px] font-[550] transition-all",
-                        mRecipeId === r.id ? "bg-fg text-white border-fg" : "border-border text-fg hover:bg-surface-2")}>
-                      {r.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Free text (if no recipe) */}
-              {!mRecipeId && (
-                <input type="text" placeholder="Eller skriv fritt (f.eks. Tacos)" value={mTitle}
-                  onChange={e => setMTitle(e.target.value)}
-                  className="w-full rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-              )}
-
-              {/* Cook picker */}
-              {members.length > 0 && (
-                <div>
-                  <p className="text-[11px] font-[600] text-text-3 mb-2 uppercase tracking-wide12">Hvem lager mat?</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setMCookId("")}
-                      className={cn("px-3 py-1.5 rounded-chip border text-[13px] font-[550] transition-all",
-                        !mCookId ? "bg-fg text-white border-fg" : "border-border text-fg")}>
-                      Ingen
-                    </button>
-                    {members.map((m, i) => {
-                      const col = PALETTE[i % PALETTE.length];
-                      const sel = mCookId === m.id;
-                      return (
-                        <button key={m.id} type="button" onClick={() => setMCookId(m.id)}
-                          className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-chip border text-[13px] font-[550] transition-all",
-                            sel ? "border-transparent text-white" : "border-border text-fg")}
-                          style={sel ? { background: col, borderColor: col } : {}}>
-                          <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[10px] text-white"
-                            style={{ background: col }}>{m.name[0]?.toUpperCase()}</span>
-                          {m.name.split(" ")[0]}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Notes */}
-              <input type="text" placeholder="Notat (valgfritt, f.eks. glutenfri)" value={mNotes}
-                onChange={e => setMNotes(e.target.value)}
-                className="w-full rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-
-              <button type="submit" disabled={mSaving || (!mTitle.trim() && !mRecipeId)}
-                className="w-full py-3 bg-accent text-white rounded-[13px] font-[600] text-[15px] disabled:opacity-40 hover:opacity-90 transition-all">
-                {mSaving ? "Lagrer…" : "Lagre"}
-              </button>
-            </form>
+      <Ark apent={!!skjema} onLukk={() => setSkjema(null)} tittel={skjema?.id ? "Endre oppskrift" : "Ny oppskrift"}>
+        <form onSubmit={lagreOppskrift} className="space-y-4">
+          <div><Merke>Lenke til oppskriften</Merke><div className="flex gap-2"><input aria-label="Lenke" type="url" className="felt" placeholder="https://" value={o.url} onChange={(e) => setO({ ...o, url: e.target.value })} /><button type="button" className="knapp" disabled={henter || !/^https?:\/\//.test(o.url.trim())} onClick={hentFraLenke}>{henter ? "Henter" : "Hent"}</button></div></div>
+          {feil && <Feil>{feil}</Feil>}
+          <label className="block"><Merke>Navn</Merke><input className="felt" required value={o.title} onChange={(e) => setO({ ...o, title: e.target.value })} /></label>
+          <div className="flex gap-2">
+            <label className="flex-1"><Merke>Porsjoner</Merke><input inputMode="numeric" className="felt" value={o.servings} onChange={(e) => setO({ ...o, servings: e.target.value.replace(/\D/g, "") })} /></label>
+            <label className="flex-1"><Merke>Minutter</Merke><input inputMode="numeric" className="felt" value={o.tid} onChange={(e) => setO({ ...o, tid: e.target.value.replace(/\D/g, "") })} /></label>
           </div>
-        </div>
-      )}
-
-      {/* ── Recipe view sheet ── */}
-      {viewRecipe && !showRecipeForm && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-sm" onClick={() => setViewRecipe(null)}>
-          <div className="bg-white rounded-t-[24px] p-5 pb-10 max-h-[88vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-border rounded-full mx-auto mb-5" />
-            {viewRecipe.image_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={viewRecipe.image_url} alt="" className="w-full h-40 object-cover rounded-[14px] mb-4" />
-            )}
-            <div className="flex items-start justify-between mb-2">
-              <h2 className="text-[21px] font-[700] text-fg flex-1 mr-3">{viewRecipe.title}</h2>
-              <div className="flex gap-2">
-                <button onClick={() => openEditRecipe(viewRecipe)}
-                  className="text-[13px] font-[550] text-accent border border-accent/30 rounded-[10px] px-3 py-1.5 hover:bg-accent-weak">
-                  Rediger
-                </button>
-                <button onClick={() => deleteRecipe(viewRecipe.id)}
-                  className="text-[13px] font-[550] text-rose-500 border border-rose-200 rounded-[10px] px-3 py-1.5 hover:bg-rose-50">
-                  Slett
-                </button>
-              </div>
-            </div>
-
-            {(viewRecipe.servings || viewRecipe.total_time_minutes) && (
-              <div className="flex items-center gap-3 text-[13px] text-text-2 mb-4">
-                {viewRecipe.servings && <span className="flex items-center gap-1"><Users size={13} /> {viewRecipe.servings} porsjoner</span>}
-                {viewRecipe.total_time_minutes && <span className="flex items-center gap-1"><Clock size={13} /> {viewRecipe.total_time_minutes} min</span>}
-              </div>
-            )}
-
-            {viewRecipe.url && (
-              <a href={viewRecipe.url} target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-accent text-[13px] font-[550] mb-4 hover:opacity-80">
-                <LinkIcon size={13} /> Åpne oppskriftslenke
-              </a>
-            )}
-
-            {(viewRecipe.ingredients?.length ?? 0) > 0 && (
-              <div className="mb-4">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-[600] text-text-3 uppercase tracking-wide12">Ingredienser</p>
-                  <button onClick={() => openAddToList(viewRecipe.ingredients, viewRecipe.title)}
-                    className="flex items-center gap-1 text-[12.5px] font-[600] text-accent hover:opacity-80 transition-opacity">
-                    <ShoppingCart size={12} strokeWidth={2} /> Legg til handleliste
-                  </button>
-                </div>
-                <div className="bg-surface-2 rounded-[13px] divide-y divide-border overflow-hidden">
-                  {viewRecipe.ingredients.map((ing, i) => (
-                    <div key={i} className="flex items-center gap-2 px-4 py-2.5 text-[14px] text-fg">
-                      <span className="text-text-3 w-16 text-right flex-shrink-0">
-                        {[ing.amount, ing.unit].filter(Boolean).join(" ")}
-                      </span>
-                      <span>{ing.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {viewRecipe.body && (
-              <div>
-                <p className="text-[11px] font-[600] text-text-3 uppercase tracking-wide12 mb-2">Fremgangsmåte</p>
-                <p className="text-[14.5px] text-fg leading-relaxed whitespace-pre-wrap">{viewRecipe.body}</p>
-              </div>
-            )}
-
-            <p className="text-[12px] text-text-3 mt-4">{viewRecipe.times_used}× brukt i måltidsplanen</p>
+          <div><Merke>Ingredienser</Merke>
+            <div className="space-y-2">{o.ingredients.map((x, i) => (
+              <div key={i} className="flex gap-1.5">
+                <input aria-label="Mengde" className="felt !w-[64px] !px-2" placeholder="2" value={x.amount ?? ""} onChange={(e) => ing(i, { amount: e.target.value })} />
+                <input aria-label="Enhet" className="felt !w-[58px] !px-2" placeholder="dl" value={x.unit ?? ""} onChange={(e) => ing(i, { unit: e.target.value })} />
+                <input aria-label="Ingrediens" className="felt !px-2" placeholder="melk" value={x.name} onChange={(e) => ing(i, { name: e.target.value })} />
+                <button type="button" aria-label="Fjern ingrediensen" onClick={() => setO({ ...o, ingredients: o.ingredients.filter((_, n) => n !== i) })} className="flex w-9 flex-shrink-0 items-center justify-center"><X size={19} /></button>
+              </div>))}</div>
+            <button type="button" className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 font-semibold" onClick={() => setO({ ...o, ingredients: [...o.ingredients, { name: "", amount: "", unit: "" }] })}><Plus size={19} strokeWidth={2.6} />Legg til en ingrediens</button>
           </div>
-        </div>
-      )}
-
-      {/* ── Recipe form sheet ── */}
-      {showRecipeForm && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-sm" onClick={() => { setShowRecipeForm(false); setEditRecipe(null); }}>
-          <div className="bg-white rounded-t-[24px] p-5 pb-10 max-h-[92vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-border rounded-full mx-auto mb-5" />
-            <h2 className="text-[19px] font-[700] text-fg mb-4">
-              {editRecipe ? "Rediger oppskrift" : "Ny oppskrift"}
-            </h2>
-
-            {!editRecipe && (
-              <div className="mb-4">
-                {!showImport ? (
-                  <button type="button" onClick={() => setShowImport(true)}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-[13px] border border-dashed border-accent/40 text-accent text-[13.5px] font-[600] hover:bg-accent-weak transition-colors">
-                    <Wand2 size={14} strokeWidth={2} /> Importer oppskrift
-                  </button>
-                ) : (
-                  <div className="bg-surface-2 rounded-[13px] p-3">
-                    <div className="flex gap-2">
-                      <input type="url" placeholder="Lim inn lenke til oppskrift" value={importUrl}
-                        onChange={e => setImportUrl(e.target.value)} autoFocus
-                        className="flex-1 rounded-[10px] border border-border bg-white px-3 py-2 text-[14px] placeholder:text-text-3 outline-none focus:border-accent" />
-                      <button type="button" onClick={runImport} disabled={importing || !importUrl.trim()}
-                        className="px-4 rounded-[10px] bg-accent text-white text-[13.5px] font-[600] disabled:opacity-40 hover:opacity-90 transition-all">
-                        {importing ? "Henter…" : "Hent"}
-                      </button>
-                    </div>
-                    {importError && <p className="text-[12.5px] text-rose-500 mt-2">{importError}</p>}
-                    <p className="text-[11.5px] text-text-3 mt-2">
-                      Henter tittel, ingredienser og fremgangsmåte automatisk der det er mulig. Sjekk gjerne over før du lagrer.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <form onSubmit={saveRecipe} className="space-y-3">
-              {rImageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={rImageUrl} alt="" className="w-full h-32 object-cover rounded-[13px]" />
-              )}
-
-              <input type="text" placeholder="Navn på rett *" value={rTitle} onChange={e => setRTitle(e.target.value)} required
-                className="w-full rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-
-              <div className="flex gap-2">
-                <input type="number" min={1} placeholder="Porsjoner" value={rServings} onChange={e => setRServings(e.target.value)}
-                  className="w-1/2 rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-                <input type="number" min={1} placeholder="Minutter" value={rTotalTime} onChange={e => setRTotalTime(e.target.value)}
-                  className="w-1/2 rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-              </div>
-
-              <input type="url" placeholder="Lenke til oppskrift (valgfritt)" value={rUrl} onChange={e => setRUrl(e.target.value)}
-                className="w-full rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent" />
-
-              <textarea placeholder="Fremgangsmåte (valgfritt)" value={rBody} onChange={e => setRBody(e.target.value)} rows={3}
-                className="w-full rounded-[13px] border border-border px-4 py-3 text-[15px] placeholder:text-text-3 outline-none focus:border-accent resize-none" />
-
-              {/* Ingredients */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-[600] text-text-3 uppercase tracking-wide12">Ingredienser</p>
-                  <button type="button" onClick={addIngredient}
-                    className="flex items-center gap-1 text-[13px] font-[550] text-accent hover:opacity-80">
-                    <Plus size={13} /> Legg til
-                  </button>
-                </div>
-                {rIngredients.length === 0 && (
-                  <p className="text-[13px] text-text-3 italic">Ingen ingredienser ennå — disse brukes til å generere handleliste.</p>
-                )}
-                <div className="space-y-2">
-                  {rIngredients.map((ing, i) => (
-                    <div key={i} className="flex gap-2 items-center">
-                      <input type="text" placeholder="Mengde" value={ing.amount ?? ""} onChange={e => updateIng(i, "amount", e.target.value)}
-                        className="w-20 rounded-[10px] border border-border px-3 py-2 text-[14px] outline-none focus:border-accent" />
-                      <input type="text" placeholder="Enhet" value={ing.unit ?? ""} onChange={e => updateIng(i, "unit", e.target.value)}
-                        className="w-20 rounded-[10px] border border-border px-3 py-2 text-[14px] outline-none focus:border-accent" />
-                      <input type="text" placeholder="Ingrediens *" value={ing.name} onChange={e => updateIng(i, "name", e.target.value)}
-                        className="flex-1 rounded-[10px] border border-border px-3 py-2 text-[14px] outline-none focus:border-accent" />
-                      <button type="button" onClick={() => removeIng(i)} className="text-text-3 hover:text-rose-500 p-1 transition-colors">
-                        <X size={15} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <button type="submit" disabled={rSaving || !rTitle.trim()}
-                className="w-full py-3 bg-accent text-white rounded-[13px] font-[600] text-[15px] disabled:opacity-40 hover:opacity-90 transition-all">
-                {rSaving ? "Lagrer…" : editRecipe ? "Oppdater oppskrift" : "Legg til oppskrift"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Add to shopping list sheet ── */}
-      {addToList && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-sm" onClick={() => setAddToList(null)}>
-          <div className="bg-white rounded-t-[24px] p-5 pb-10 shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-border rounded-full mx-auto mb-5" />
-            {addToListDone ? (
-              <>
-                <h2 className="text-[19px] font-[700] text-fg mb-2">Lagt til!</h2>
-                <p className="text-[14px] text-text-2 mb-5">
-                  {addToList.lines.length} {addToList.lines.length === 1 ? "vare er" : "varer er"} lagt til handlelisten fra {addToList.label}.
-                </p>
-                <button onClick={() => { setAddToList(null); router.push("/app/lister"); }}
-                  className="w-full py-3 bg-accent text-white rounded-[13px] font-[600] text-[15px] hover:opacity-90 transition-all">
-                  Åpne handleliste
-                </button>
-              </>
-            ) : (
-              <>
-                <h2 className="text-[19px] font-[700] text-fg mb-1">Legg til handleliste</h2>
-                <p className="text-[13px] text-text-3 mb-4">{addToList.lines.length} ingredienser fra {addToList.label}</p>
-                {shoppingLists === null ? (
-                  <p className="text-[13px] text-text-3 mb-3">Laster lister…</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {shoppingLists.map(l => (
-                      <button key={l.id} type="button" onClick={() => setSelectedListId(l.id)}
-                        className={cn("px-3 py-1.5 rounded-chip border text-[13px] font-[550] transition-all",
-                          selectedListId === l.id ? "bg-fg text-white border-fg" : "border-border text-fg hover:bg-surface-2")}>
-                        {l.name}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => setSelectedListId("__new__")}
-                      className={cn("px-3 py-1.5 rounded-chip border text-[13px] font-[550] flex items-center gap-1 transition-all",
-                        selectedListId === "__new__" ? "bg-fg text-white border-fg" : "border-dashed border-border text-text-3 hover:text-accent hover:border-accent")}>
-                      <Plus size={12} /> Ny liste
-                    </button>
-                  </div>
-                )}
-                {selectedListId === "__new__" && (
-                  <input autoFocus placeholder="Navn på ny liste" value={newListName} onChange={e => setNewListName(e.target.value)}
-                    className="w-full rounded-[13px] border border-border px-4 py-2.5 text-[15px] placeholder:text-text-3 outline-none focus:border-accent mb-3" />
-                )}
-                <button onClick={confirmAddToList} disabled={addingToList || !selectedListId || shoppingLists === null}
-                  className="w-full py-3 bg-accent text-white rounded-[13px] font-[600] text-[15px] disabled:opacity-40 hover:opacity-90 transition-all">
-                  {addingToList ? "Legger til…" : `Legg til ${addToList.lines.length} varer`}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+          <label className="block"><Merke>Slik gjør du</Merke><textarea rows={5} className="felt" value={o.body} onChange={(e) => setO({ ...o, body: e.target.value })} /></label>
+          <button className="knapp w-full" disabled={!o.title.trim()}>Lagre oppskriften</button>
+        </form>
+      </Ark>
     </div>
   );
 }

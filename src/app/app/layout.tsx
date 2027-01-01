@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HouseholdProvider, type HouseholdRef, type Member } from "@/components/HouseholdContext";
 import BottomNav from "@/components/BottomNav";
 import NoHousehold from "@/components/NoHousehold";
+import { folkefarge } from "@/lib/folk";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -40,20 +41,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .from("members")
     .select("id, name, color, role, can_login, auth_user_id, household_role")
     .eq("household_id", active.id)
-    .order("role");
+    .order("role").order("created_at");
 
   const me = (members ?? []).find((m) => m.auth_user_id === user.id);
   const myMemberId = me?.id ?? null;
   const myHouseholdRole = me?.household_role ?? "medlem";
   const publicMembers: Member[] = (members ?? []).map(
-    ({ id, name, color, role, can_login, household_role }) => ({ id, name, color, role, can_login, household_role })
+    // Fargen følger plassen i familien, ikke den gamle fargen i databasen, så alle tåler hvit skrift.
+    ({ id, name, role, can_login, household_role }, i) => ({ id, name, color: folkefarge(i), role, can_login, household_role })
   );
 
   return (
     <HouseholdProvider
       value={{ meName, myMemberId, myHouseholdRole, household: active, members: publicMembers, myHouseholds }}
     >
-      <div className="min-h-[100dvh] max-w-md mx-auto" style={{ paddingBottom:"clamp(60px,10vh,82px)" }}>{children}</div>
+      <div className="mx-auto min-h-[100dvh] max-w-[460px] overflow-x-clip pb-[130px]">{children}</div>
       <BottomNav />
     </HouseholdProvider>
   );

@@ -166,7 +166,7 @@ export const articles: Article[] = [
       { type: "p", text: "Problemet er sjelden vilje — det er friksjon. Å taste inn «svømming hver torsdag kl. 12–13» tar femten sekunder, men de femten sekundene skjer aldri fordi skrivet ligger i sekken til fredag, og da er ukeplanen for uken allerede over." },
 
       { type: "h2", text: "Steg 1: Legg inn faste ting som gjentakende hendelser" },
-      { type: "p", text: "Det meste av en ukeplan er fast gjennom hele semesteret: gym på mandager, svømming annenhver torsdag, SFO til 16 på onsdager. Legg disse inn én gang, som gjentakende hendelser («hver uke» eller «annenhver uke»), i stedet for å taste dem på nytt hver mandag. I Heim gjør du dette i «Ny hendelse»-skjemaet — velg gjentakelse, så slipper du å tenke på det igjen før semesteret er over." },
+      { type: "p", text: "Det meste av en ukeplan er fast gjennom hele semesteret: gym på mandager, svømming annenhver torsdag, SFO til 16 på onsdager. Legg disse inn én gang, som gjentakende hendelser («hver uke» eller «annenhver uke»), i stedet for å taste dem på nytt hver mandag. I Heim gjør du dette i skjemaet «Ny avtale» — velg gjentakelse, så slipper du å tenke på det igjen før semesteret er over." },
 
       { type: "h2", text: "Steg 2: Ta et bilde av skrivet med det samme" },
       { type: "p", text: "Når skrivet kommer hjem, ta et bilde av det med telefonen der og da — i gangen, før sekken havner i et hjørne. Bildet er i seg selv en påminnelse: legg det i et album eller en mappe kalt «Skole», så har du referansen tilgjengelig neste gang du skal legge inn noe fra det." },

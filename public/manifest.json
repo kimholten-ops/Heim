@@ -1,13 +1,13 @@
 {
   "name": "Heim",
   "short_name": "Heim",
-  "description": "Delt familieplanlegger — kalender, lister og gjøremål",
+  "description": "Familiens avtaler, middager, handleliste og gjøremål",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f5f6f8",
-  "theme_color": "#12936b",
+  "background_color": "#e3eaee",
+  "theme_color": "#15324d",
   "icons": [
     {
       "src": "/heim-192.png",

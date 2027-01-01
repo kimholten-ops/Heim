@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
   for (const ev of events) {
     const invited = (ev.event_members ?? []).map((em) => em.member_id);
     const targets = invited.length > 0 ? invited : allMemberIds;
-    const startLabel = new Date(ev.start_at).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
-    const body = `Starter ${startLabel}${ev.location ? " · " + ev.location : ""}`;
+    const startLabel = new Date(ev.start_at).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
+    const body = `Begynner ${startLabel}${ev.location ? `, ${ev.location}` : ""}`;
 
     for (const memberId of targets) {
       // Ingen pre-sjekk her: RLS gjør at denne brukeren uansett ikke kan lese
