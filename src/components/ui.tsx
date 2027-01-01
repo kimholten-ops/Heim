@@ -43,6 +43,16 @@ export function Tomt({ tegn, children }: { tegn: string; children: React.ReactNo
   );
 }
 
+/** Når noe ikke lot seg hente. Skal stå i stedet for «Ingen avtaler», for det vet vi ikke. */
+export function IkkeHentet({ hva, igjen }: { hva: string; igjen: () => void }) {
+  return (
+    <div role="alert" className="text-left text-blekk">
+      <p>Fikk ikke hentet {hva}. Sjekk at telefonen har nett.</p>
+      <button type="button" onClick={igjen} className="min-h-[44px] font-semibold underline underline-offset-4">Prøv igjen</button>
+    </div>
+  );
+}
+
 /** Forbokstaven til en person, som et stempel. */
 export function Stempel({ person, size = 26 }: { person: Person; size?: number }) {
   return (

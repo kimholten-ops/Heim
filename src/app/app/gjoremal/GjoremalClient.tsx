@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, Repeat, SkipForward, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { Ark, Del, Feil, FolkFilter, FolkValg, Hake, IkonKnapp, Laster, Merke, Stempel, Stempler, Tomt, Topp, Valg } from "@/components/ui";
+import { Ark, Del, Feil, FolkFilter, FolkValg, Hake, IkkeHentet, IkonKnapp, Laster, Merke, Stempel, Stempler, Tomt, Topp, Valg } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { checkRotations, skipRotationRound, type TodoRotation } from "@/lib/rotations";
 import { dagsnavn, fraIso, isoDag, plussDager } from "@/lib/dato";
 import { forsteListe } from "@/lib/hendelser";
 import { grupper } from "@/lib/gjoremal";
 import { fornavn } from "@/lib/folk";
+import { useFerskt } from "@/lib/ferskt";
 
 type Gjoremal = { id: string; title: string; due_date: string | null; assigned_to: string | null; completed: boolean; rotation_id: string | null; created_at: string };
 
@@ -21,6 +22,7 @@ export default function GjoremalClient() {
   const [runder, setRunder] = useState<TodoRotation[]>([]);
   const [laster, setLaster] = useState(true);
   const [hvem, setHvem] = useState<string[]>([]);
+  const [ikkeHentet, setIkkeHentet] = useState(false);
   const [visFerdig, setVisFerdig] = useState(false);
   const [feil, setFeil] = useState<string | null>(null);
 
@@ -42,11 +44,14 @@ export default function GjoremalClient() {
       supabase.from("todos").select(felt).eq("household_id", household.id).eq("completed", true).gte("completed_at", siden).order("completed_at", { ascending: false }).limit(30),
       supabase.from("todo_rotations").select("*").eq("household_id", household.id).eq("active", true).order("created_at"),
     ]);
-    setAlle([...(apne.data ?? []), ...(ferdige.data ?? [])] as Gjoremal[]);
-    setRunder((r.data ?? []) as TodoRotation[]);
+    if (apne.error || ferdige.error || r.error) { setIkkeHentet(true); return; }
+    setIkkeHentet(false);
+    setAlle([...apne.data, ...ferdige.data] as Gjoremal[]);
+    setRunder(r.data as TodoRotation[]);
     setLaster(false);
   }, [supabase, household.id]);
   useEffect(() => { (async () => { await checkRotations(supabase, household.id); await hent(); })(); }, [hent, supabase, household.id]);
+  useFerskt(hent);
 
   const min = (t: Gjoremal) => !hvem.length || !t.assigned_to || hvem.includes(t.assigned_to);
   const apne = alle.filter((t) => !t.completed && min(t)), ferdige = alle.filter((t) => t.completed && min(t));
@@ -60,8 +65,10 @@ export default function GjoremalClient() {
   }
   async function slett(t: Gjoremal) {
     if (!confirm(`Slette «${t.title}»?`)) return;
+    setFeil(null);
+    const { error } = await supabase.from("todos").delete().eq("id", t.id);
+    if (error) { setFeil("Gjøremålet ble ikke slettet. Prøv igjen."); return; }
     setAlle((a) => a.filter((x) => x.id !== t.id));
-    await supabase.from("todos").delete().eq("id", t.id);
   }
 
   async function lagre(e: React.FormEvent) {
@@ -89,7 +96,8 @@ export default function GjoremalClient() {
   async function hopp(r: TodoRotation) { await skipRotationRound(supabase, r); hent(); }
   async function stopp(r: TodoRotation) {
     if (!confirm(`Stoppe rundgangen «${r.title}»? Det som alt står på lista, blir stående.`)) return;
-    await supabase.from("todo_rotations").delete().eq("id", r.id); hent();
+    const { error } = await supabase.from("todo_rotations").delete().eq("id", r.id);
+    if (error) setFeil("Rundgangen ble ikke stoppet. Prøv igjen."); else hent();
   }
 
   return (
@@ -98,7 +106,8 @@ export default function GjoremalClient() {
       <FolkFilter folk={members} valgt={hvem} onEndre={setHvem} />
       {feil && <Feil>{feil}</Feil>}
 
-      {laster ? <div className="mt-6"><Laster /></div> : !apne.length ? (
+      {ikkeHentet && <div className="mt-4"><IkkeHentet hva="gjøremålene" igjen={hent} /></div>}
+      {laster ? !ikkeHentet && <div className="mt-6"><Laster /></div> : !apne.length ? (
         <div className="mt-4"><Tomt tegn="kopp">{hvem.length ? `${fornavn(members.find((m) => m.id === hvem[0])?.name ?? "")} har ingenting å gjøre.` : ferdige.length ? "Alt er gjort." : "Her kommer det som må gjøres hjemme. Husarbeid kan gå på rundgang i familien."}</Tomt></div>
       ) : grupper(apne).map((g) => (
         <Del key={g.navn} tittel={g.navn} className="mt-7">

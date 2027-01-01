@@ -4,12 +4,12 @@
 //   npm run demo:data          (denne, på port 54321)
 //   npm run demo               (appen på port 3000 mot denne)
 //   Logg inn med hvilken som helst e-post og passord.
-//   DEMO=tom gir en familie uten innhold, DEMO=gjest logger inn som gjest, DEMO=ny er en bruker uten familie.
+//   DEMO=tom gir en familie uten innhold, DEMO=gjest logger inn som gjest, DEMO=gjest2 har en gjest i familien, DEMO=ny er en bruker uten familie.
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import webpush from "web-push";
 
-const PORT = 54321;
+const PORT = Number(process.env.PORT_DATA) || 54321;
 const par = webpush.generateVAPIDKeys();   // nye for hver gang, så varsler kan slås på i demoen
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const H = id(1), BRUKER = id(99);
@@ -19,6 +19,7 @@ const dag = (n, kl = "00:00:00") => { const d = new Date(); d.setHours(0, 0, 0, 
 const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const man = -((new Date().getDay() + 6) % 7);
 
+const GJENTAS = ["none", "daily", "weekly", "biweekly", "monthly", "yearly"];   // som i databasen
 let nr = 200;
 const db = {
   profiles: [{ id: BRUKER, display_name: "Turid Ugleberg", active_household_id: H }],
@@ -65,6 +66,7 @@ for (const [n, t] of ["Melk", "Grovbrød", "Gulrøtter", "Lyspære til gangen", 
 const gjor = (title, n, assigned_to, rotation_id = null) => db.todos.push({ id: id(nr++), todo_list_id: id(21), household_id: H, title, due_date: n === null ? null : isoDag(dag(n)), assigned_to, completed: false, priority: "normal", rotation_id, created_at: naa() });
 gjor("Levere bøker på biblioteket", -2, PERNILLE); gjor("Ta ut søppelet", 0, RAGNAR); gjor("Brette klær", 0, TURID);
 gjor("Betale korpskontingenten", 2, TURID); gjor("Bestille time til dekkskift", 9, RAGNAR); gjor("Støvsuge bilen", null, null);
+if (process.env.DEMO === "gjest2") db.members.push({ id: id(15), household_id: H, auth_user_id: id(98), name: "Solveig", role: "adult", color: "#0d9488", can_login: true, household_role: "gjest", created_at: naa() });
 db.todo_rotations.push({ id: id(31), household_id: H, todo_list_id: id(21), title: "Tømme oppvaskmaskinen", member_order: [PERNILLE, RAGNAR, TURID], current_index: 0, frequency: "daily", next_due: isoDag(new Date()), active: true, created_at: naa() });
 
 const { DEMO } = process.env;
@@ -92,7 +94,7 @@ function tid(a, b) { return /^\d{4}-\d\d-\d\dT/.test(a) && /^\d{4}-\d\d-\d\dT/.t
 function filtre(q) {
   const f = [];
   for (const [k, v] of q) {
-    if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(k)) continue;
+    if (["select", "order", "limit", "offset", "columns", "on_conflict", "or"].includes(k)) continue;
     const [, op, rest] = /^(not\.\w+|\w+)\.(.*)$/s.exec(v) ?? [];
     f.push((r) => {
       const a = r[k];
@@ -122,6 +124,15 @@ http.createServer(async (req, res) => {
   const rpc = /^\/rest\/v1\/rpc\/(\w+)/.exec(u.pathname)?.[1];
   if (rpc) {
     if (rpc === "add_child") db.members.push({ id: randomUUID(), household_id: H, auth_user_id: null, name: inn.p_name, role: "child", color: inn.p_color, can_login: false, household_role: "medlem", created_at: naa() });
+    if (rpc === "lagre_avtale") {
+      if (!GJENTAS.includes(inn.p_recurrence)) return svar(400, { code: "23514", message: "events_recurrence_check" });
+      const felt = { title: inn.p_title, start_at: inn.p_start, end_at: inn.p_end, all_day: inn.p_all_day, location: inn.p_location, recurrence: inn.p_recurrence };
+      const e = inn.p_id ? db.events.find((x) => x.id === inn.p_id) : { id: randomUUID(), household_id: inn.p_household_id, import_id: null, color: "", created_at: naa() };
+      if (!inn.p_id) db.events.push(e);
+      Object.assign(e, felt);
+      db.event_members = [...db.event_members.filter((x) => x.event_id !== e.id), ...inn.p_members.map((member_id) => ({ event_id: e.id, member_id }))];
+      return svar(200, e.id);
+    }
     if (rpc === "rename_member") db.members.find((m) => m.id === inn.p_member_id).name = inn.p_name;
     return svar(200, { create_invite: "UGLE27", create_calendar_feed: "demo", check_rate_limit: true, varselnokler: [{ utloser: "demo".repeat(16), offentlig: par.publicKey, privat: par.privateKey }] }[rpc] ?? null);
   }
@@ -134,11 +145,16 @@ http.createServer(async (req, res) => {
     for (const o of (u.searchParams.get("order") ?? "").split(",").filter(Boolean).reverse()) {
       const [k, retning] = o.split("."); rader = [...rader].sort((a, b) => (a[k] == null ? 1 : b[k] == null ? -1 : a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * (retning === "desc" ? -1 : 1));
     }
-    if (u.searchParams.get("limit")) rader = rader.slice(0, Number(u.searchParams.get("limit")));
+    const fra = Number(u.searchParams.get("offset")) || 0;
+    if (u.searchParams.get("limit")) rader = rader.slice(fra, fra + Number(u.searchParams.get("limit")));
   } else if (req.method === "POST") {
     rader = [inn].flat().map((x) => ({ id: randomUUID(), created_at: naa(), ...(tabell === "todos" ? { completed: false, due_date: null, assigned_to: null, rotation_id: null } : {}), ...(tabell === "list_items" ? { done: false } : {}), ...(tabell === "todo_rotations" ? { current_index: 0, active: true } : {}), ...(tabell === "push_subscriptions" ? { avtaler: true, dagen: true } : {}), ...x }));
     if (tabell === "todos" && rader.some((r) => r.rotation_id && db.todos.some((t) => t.rotation_id === r.rotation_id && t.due_date === r.due_date))) return svar(409, { code: "23505", message: "finnes" });
-    db[tabell].push(...rader);
+    const like = u.searchParams.get("on_conflict")?.split(",");
+    for (const r of rader) {
+      const fins = like && db[tabell].find((x) => like.every((k) => x[k] === r[k]));
+      if (fins) Object.assign(fins, r, { id: fins.id }); else db[tabell].push(r);
+    }
   } else if (req.method === "PATCH") { rader = db[tabell].filter(passer); rader.forEach((r) => Object.assign(r, inn));
   } else if (req.method === "DELETE") { rader = db[tabell].filter(passer); db[tabell] = db[tabell].filter((r) => !rader.includes(r)); }
   if (req.method !== "GET" && !tilbake) return svar(req.method === "POST" ? 201 : 204);

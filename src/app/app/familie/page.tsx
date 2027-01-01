@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Pencil } from "lucide-react";
+import { Check, Copy, Pencil, UserMinus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold, type Member } from "@/components/HouseholdContext";
 import { Ark, Del, Feil, IkonKnapp, Merke, Stempel, Topp, Valg } from "@/components/ui";
@@ -60,6 +60,13 @@ export default function FamilieSide() {
     if (error) { setFeil("Navnet ble ikke endret. Prøv igjen."); return; }
     setEndre(null); router.refresh();
   }
+  async function fjernGjest(m: Member) {
+    if (!confirm(`Fjerne ${m.name}? Da ser ${m.name} ikke lenger kalenderen og middagene deres. Avtaler som bare gjaldt ${m.name}, gjelder etterpå hele familien.`)) return;
+    setFeil(null);
+    const { data, error } = await supabase.from("members").delete().eq("id", m.id).eq("household_role", "gjest").select("id");
+    if (error || !data?.length) { setFeil(`${m.name} ble ikke fjernet. Prøv igjen.`); return; }
+    router.refresh();
+  }
   async function forlat() {
     if (!confirm(`Forlate ${household.name}? Da ser du ikke lenger avtalene og listene deres.`)) return;
     const { error } = await supabase.rpc("leave_household", { p_hid: household.id });
@@ -75,6 +82,7 @@ export default function FamilieSide() {
           <Stempel person={m} size={44} />
           <span className="min-w-0 flex-1"><span className="block text-[19px] font-semibold">{m.name}</span>{(m.role === "child" || m.household_role === "gjest") && <span className="text-blekk-2">{m.household_role === "gjest" ? "Gjest" : "Barn"}</span>}</span>
           {!gjest && <IkonKnapp navn={`Endre navnet til ${m.name}`} onClick={() => { setEndre(m); setTekst(m.name); setFeil(null); }}><Pencil size={19} /></IkonKnapp>}
+          {!gjest && m.household_role === "gjest" && <IkonKnapp navn={`Fjern ${m.name}`} onClick={() => fjernGjest(m)}><UserMinus size={19} /></IkonKnapp>}
         </div>
       ))}
       {!gjest && (

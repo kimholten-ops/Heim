@@ -60,7 +60,7 @@ export default function HurtigLinje({ onLagret }: { onLagret: () => void }) {
         onKeyDown={(e) => { if (e.key === "Enter") lagre(tolket?.date && tolket.startTime ? "avtale" : "gjoremal"); }} />
       {t && (
         <div className="mt-2">
-          <p className="mb-2 text-blekk-2">{naar ? <>{tolket!.title}, <b className="text-blekk">{naar.toLowerCase()}</b></> : "Skriv en dag, så kan det bli en avtale."}</p>
+          <p className="mb-2 text-blekk-2">{naar ? <>{tolket!.title}, <b className="text-blekk">{naar.toLowerCase()}</b>. Avtalen gjelder hele familien.</> : "Skriv en dag, så kan det bli en avtale."}</p>
           <div className="flex gap-2">
             <Mot slags="avtale" tegn="stav" navn="Avtale" av={!naar} />
             <Mot slags="gjoremal" tegn="rose" navn="Gjøremål" />

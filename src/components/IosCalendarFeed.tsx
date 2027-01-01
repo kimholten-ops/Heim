@@ -31,7 +31,8 @@ export default function IosCalendarFeed() {
   }
   async function trekk() {
     if (!confirm("Trekke tilbake lenken? Kalendere som bruker den, slutter å bli oppdatert.")) return;
-    await supabase.from("calendar_feeds").update({ revoked_at: new Date().toISOString() }).eq("token", token!);
+    const { error } = await supabase.from("calendar_feeds").update({ revoked_at: new Date().toISOString() }).eq("token", token!);
+    if (error) { setFeil("Lenken ble ikke trukket tilbake. Prøv igjen."); return; }
     setToken(null); setKopiert(false);
   }
   if (!klar) return null;

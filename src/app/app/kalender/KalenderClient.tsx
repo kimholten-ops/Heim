@@ -5,15 +5,16 @@ import { useSearchParams } from "next/navigation";
 import { CalendarSearch, ChevronLeft, ChevronRight, MapPin, Plus, Repeat, Rss } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold, type Member } from "@/components/HouseholdContext";
-import { Ark, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
+import { Feil, IkkeHentet, Ark, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import Avtalerad from "@/components/Avtalerad";
 import AvtaleSkjema from "./AvtaleSkjema";
-import Agenda, { IkkeHentet, type AgendaStyring } from "./Agenda";
+import Agenda, { type AgendaStyring } from "./Agenda";
 import Maaned from "./Maaned";
 import { dagsnavn, fraIso, isoDag, klokke, mandag, plussDager, startAvDag, stor, ukenummer } from "@/lib/dato";
 import { provHendelser, type Hendelse } from "@/lib/hendelser";
 import { perDag } from "@/lib/kalender";
+import { useFerskt } from "@/lib/ferskt";
 import { fornavn } from "@/lib/folk";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ export default function KalenderClient() {
   const [topp, setTopp] = useState(() => isoDag(dag));   // dagen agendaen viser øverst nå
   const [hvem, setHvem] = useState<string[]>([]);
   const [versjon, setVersjon] = useState(0);
-  const [maaned, setMaaned] = useState<{ fraMs: number; hendelser: Hendelse[] | null } | null>(null);
+  const [maaned, setMaaned] = useState<{ fraMs: number; hendelser: Hendelse[] | null; feil: boolean } | null>(null);
   const [skjema, setSkjema] = useState<{ dag: string; hendelse: Hendelse | null } | null>(null);
   const [vis, setVis] = useState<Hendelse | null>(null);
   const agenda = useRef<AgendaStyring>(null);
@@ -65,6 +66,8 @@ export default function KalenderClient() {
   const vises = useCallback((h: Hendelse) => !hvem.length || !h.event_members.length || h.event_members.some((m) => hvem.includes(m.member_id)), [hvem]);
   const idag = isoDag(new Date());
   const igjen = useCallback(() => setVersjon((n) => n + 1), []);
+  useFerskt(igjen);
+  const [feil, setFeil] = useState<string | null>(null);
 
   // Måneden: bare ukene som trengs
   const forste = new Date(dag.getFullYear(), dag.getMonth(), 1), fra = mandag(forste), fraMs = fra.getTime();
@@ -73,7 +76,10 @@ export default function KalenderClient() {
     if (visning !== "maaned") return;
     let med = true;
     const f = new Date(fraMs);
-    provHendelser(supabase, household.id, f, new Date(plussDager(f, 7 * uker).getTime() - 1)).then((hendelser) => { if (med) setMaaned({ fraMs, hendelser }); });
+    provHendelser(supabase, household.id, f, new Date(plussDager(f, 7 * uker).getTime() - 1)).then((hendelser) => {
+      // Går det galt, blir det som alt vises stående
+      if (med) setMaaned((m) => ({ fraMs, feil: !hendelser, hendelser: hendelser ?? (m?.fraMs === fraMs ? m.hendelser : null) }));
+    });
     return () => { med = false; };
   }, [supabase, household.id, visning, fraMs, uker, versjon]);
   const mine = useMemo(() => (maaned?.fraMs === fraMs ? maaned.hendelser ?? [] : []).filter(vises), [maaned, fraMs, vises]);
@@ -83,7 +89,8 @@ export default function KalenderClient() {
 
   async function slett(h: Hendelse) {
     if (!confirm(h.recurrence === "none" ? `Slette «${h.title}»?` : `Slette «${h.title}»? Den gjentas ${GJENTAS[h.recurrence]}, og alle gangene blir borte.`)) return;
-    await supabase.from("events").delete().eq("id", h.id);
+    const { error } = await supabase.from("events").delete().eq("id", h.id);
+    if (error) { setFeil("Avtalen ble ikke slettet. Sjekk nettet og prøv igjen."); return; }
     setVis(null); igjen();
   }
 
@@ -120,7 +127,8 @@ export default function KalenderClient() {
           <Maaned forste={forste} mandag={fra} uker={uker} hendelser={mine} fordelt={fordelt} valgt={isoDag(dag)} onVelg={setDag} onBla={bla} />
           <section aria-live="polite" className="mt-4">
             <h2 className="text-[19px] font-bold">{dagsnavn(dag)}</h2>
-            {maaned?.fraMs !== fraMs ? <Laster /> : !maaned.hendelser ? <IkkeHentet igjen={igjen} /> : dagens.length ? dagens.map((h) => <Avtalerad key={h.id + h.start_at} h={h} onClick={() => setVis(h)} />) : <p className="mt-1 text-blekk-2">Ingen avtaler.</p>}
+            {maaned?.fraMs === fraMs && maaned.feil && <IkkeHentet hva="avtalene" igjen={igjen} />}
+            {maaned?.fraMs !== fraMs ? <Laster /> : !maaned.hendelser ? null : dagens.length ? dagens.map((h) => <Avtalerad key={h.id + h.start_at} h={h} onClick={() => setVis(h)} />) : <p className="mt-1 text-blekk-2">Ingen avtaler.</p>}
           </section>
         </>}
 
@@ -129,7 +137,7 @@ export default function KalenderClient() {
         {!gjest && <button type="button" aria-label="Ny avtale" title="Ny avtale" onClick={() => setSkjema({ dag: visning === "agenda" ? topp : isoDag(dag), hendelse: null })} className="knapp pointer-events-auto !min-h-[56px] w-[56px] !px-0"><Plus size={28} strokeWidth={2.8} /></button>}
       </div>
 
-      <Ark apent={!!vis} onLukk={() => setVis(null)} tittel={vis?.title ?? ""}>
+      <Ark apent={!!vis} onLukk={() => { setVis(null); setFeil(null); }} tittel={vis?.title ?? ""}>
         {vis && (
           <>
             <div className="flex items-start gap-4">
@@ -147,6 +155,7 @@ export default function KalenderClient() {
                 <span key={m.id} className="inline-flex items-center gap-2 font-semibold"><Stempel person={m} size={30} />{fornavn(m.name)}</span>
               ))}
             </div>
+            {feil && <Feil>{feil}</Feil>}
             {vis.import_id ? <p className="mt-5 text-blekk-2">Endre eller slett den i kalenderen den kommer fra.</p> : !gjest && (
               <div className="mt-6 flex gap-2">
                 <button className="knapp flex-1" onClick={() => { setSkjema({ dag: isoDag(new Date(vis.serie_start)), hendelse: vis }); setVis(null); }}>Endre</button>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { MapPin, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
-import { Laster, Stempler } from "@/components/ui";
+import { IkkeHentet, Laster, Stempler } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import Ukestav from "@/components/Ukestav";
 import { isoDag, klokke, mandag, plussDager, startAvDag, ukenummer } from "@/lib/dato";
@@ -45,16 +45,6 @@ function Rad({ h, slank, onClick }: { h: Hendelse; slank: boolean; onClick: () =
       </span>
       {hvem}
     </button>
-  );
-}
-
-/** Uten nett skal det stå, og ikke «Ingen avtaler». */
-export function IkkeHentet({ igjen }: { igjen: () => void }) {
-  return (
-    <div role="alert" className="text-left text-blekk">
-      <p>Fikk ikke hentet avtalene. Sjekk at telefonen har nett.</p>
-      <button type="button" onClick={igjen} className="min-h-[44px] font-semibold underline underline-offset-4">Prøv igjen</button>
-    </div>
   );
 }
 
@@ -154,8 +144,8 @@ export default function Agenda({ start, vises, versjon, gjest, styring, onVis, o
 
   return (
     <>
-      <div ref={stav} className="klistret -mx-5" {...sveip}><Ukestav lav mandag={uke} hendelser={mine} valgt={topp} onVelg={gaaTil} /></div>
-      {!innhold ? <div className="mt-6">{feil ? <IkkeHentet igjen={forste} /> : <Laster />}</div> : (
+      <div ref={stav} className="klistret -mx-5" {...sveip}><Ukestav lav mandag={uke} hendelser={mine} valgt={topp} onVelg={gaaTil} />{feil && innhold && <div className="bg-papir px-5 pt-3"><IkkeHentet hva="nye avtaler" igjen={forste} /></div>}</div>
+      {!innhold ? <div className="mt-6">{feil ? <IkkeHentet hva="avtalene" igjen={forste} /> : <Laster />}</div> : (
         <>
           <button type="button" className="min-h-[44px] font-semibold underline underline-offset-4"
             onClick={() => last(plussDager(innhold.fra, -TIDLIGERE), innhold.til, true)}>Vis tidligere dager</button>
@@ -184,7 +174,7 @@ export default function Agenda({ start, vises, versjon, gjest, styring, onVis, o
               </div>
             );
           })}
-          <div ref={bunn} className="py-6 text-center text-blekk-2">{feil ? <IkkeHentet igjen={merPaaVei} /> : antall(new Date(), innhold.til) < LENGST ? "Henter flere dager" : "Lenger fram går ikke agendaen. Bruk måneden."}</div>
+          <div ref={bunn} className="py-6 text-center text-blekk-2">{antall(new Date(), innhold.til) < LENGST ? "Henter flere dager" : "Lenger fram går ikke agendaen. Bruk måneden."}</div>
         </>
       )}
     </>

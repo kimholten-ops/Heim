@@ -55,7 +55,7 @@ export default function CalendarImports() {
 
   return (
     <Del tittel="Hent inn andre kalendere">
-      <p className="text-blekk-2">Skolen, fotballaget og jobben har ofte en kalenderlenke. Lim den inn, så kommer avtalene hit.</p>
+      <p className="text-blekk-2">Skolen, fotballaget og jobben har ofte en kalenderlenke. Lim den inn, så kommer avtalene hit. Heim ser etter endringer flere ganger om dagen.</p>
       {alle.map((k) => (
         <div key={k.id} className="mt-2 flex items-center border-t-2 border-strek pt-2">
           <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">{k.label}</span><span className={k.last_error ? "font-semibold text-hast" : "text-blekk-2"}>{henter === k.id ? "Henter avtalene" : k.last_error ?? sist(k.last_synced_at)}</span></span>

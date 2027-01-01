@@ -7,7 +7,7 @@ import { useHousehold } from "@/components/HouseholdContext";
 import { Ark, Feil, FolkValg, Hake, Merke, Valg } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { isoDag } from "@/lib/dato";
-import { enTimeEtter, flyttSlutt, lagreHendelse, type Hendelse } from "@/lib/hendelser";
+import { enTimeEtter, flyttSlutt, lagreAvtale, lagreHendelse, type Hendelse } from "@/lib/hendelser";
 import { parseSmartAddText, type SmartAddCandidate } from "@/lib/smart-add-parse";
 
 const GJENTA = [["none", "Nei"], ["weekly", "Hver uke"], ["biweekly", "Annenhver uke"], ["monthly", "Hver måned"], ["yearly", "Hvert år"]] as const;
@@ -41,13 +41,8 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
     const start = new Date(`${fra}T${heldag ? "00:00:00" : kl}`), slutt = new Date(`${til || fra}T${heldag ? "23:59:59" : klTil}`);
     if (slutt < start) { setFeil("Sluttiden er før starttiden."); return; }
     setLagrer(true); setFeil(null);
-    const felt = { title: tittel.trim(), start_at: start.toISOString(), end_at: slutt.toISOString(), all_day: heldag, location: sted.trim() || null, recurrence: gjenta };
-    const svar = hendelse
-      ? await supabase.from("events").update(felt).eq("id", hendelse.id).select("id").single()
-      : await supabase.from("events").insert({ household_id: household.id, ...felt }).select("id").single();
-    if (svar.error || !svar.data) { setLagrer(false); setFeil("Avtalen ble ikke lagret. Sjekk nettet og prøv igjen."); return; }
-    if (hendelse) await supabase.from("event_members").delete().eq("event_id", hendelse.id);
-    if (folk.length) await supabase.from("event_members").insert(folk.map((member_id) => ({ event_id: svar.data.id, member_id })));
+    const ok = await lagreAvtale(supabase, household.id, { id: hendelse?.id, title: tittel.trim(), start, slutt, heldag, sted: sted.trim() || null, gjenta, folk });
+    if (!ok) { setLagrer(false); setFeil("Avtalen ble ikke lagret. Sjekk nettet og prøv igjen."); return; }
     onLagret();
   }
 
@@ -94,7 +89,7 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
               <TegnFor tekst={r.title} size={42} className="mt-1" />
             </div>
           ))}
-          <div className="mt-4"><Merke>Hvem gjelder det?</Merke><FolkValg folk={members} valgt={folk} onEndre={setFolk} /></div>
+          <div className="mt-4"><Merke>Hvem gjelder det?</Merke><FolkValg folk={members} valgt={folk} onEndre={setFolk} />{!folk.length && <p className="mt-1.5 text-blekk-2">Velger du ingen, gjelder de hele familien.</p>}</div>
           {feil && <Feil>{feil}</Feil>}
           <button className="knapp mt-5 w-full" disabled={!klare || lagrer} onClick={lagreRader}>{lagrer ? "Lagrer" : klare === 1 ? "Legg til 1 avtale" : `Legg til ${klare} avtaler`}</button>
         </>
@@ -121,7 +116,7 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
           </>}
           <Valg paa={heldag} onClick={() => setHeldag(!heldag)}>Hele dagen</Valg>
         </div>
-        <div><Merke>Hvem?</Merke><FolkValg folk={members} valgt={folk} onEndre={setFolk} /></div>
+        <div><Merke>Hvem?</Merke><FolkValg folk={members} valgt={folk} onEndre={setFolk} />{!folk.length && <p className="mt-1.5 text-blekk-2">Velger du ingen, gjelder den hele familien.</p>}</div>
         <div><Merke>Gjentas?</Merke><div className="flex flex-wrap gap-2">{GJENTA.map(([v, navn]) => <Valg key={v} paa={gjenta === v} onClick={() => setGjenta(v)}>{navn}</Valg>)}</div></div>
         <label className="block"><Merke>Sted</Merke><input className="felt" value={sted} onChange={(e) => setSted(e.target.value)} /></label>
         {feil && <Feil>{feil}</Feil>}

@@ -27,8 +27,10 @@ export default function ListsClient({ initialLists }: { initialLists: Liste[] })
   }
   async function slett(l: Liste) {
     if (!confirm(`Slette lista «${l.name}» og alt som står på den?`)) return;
+    setFeil(null);
     await supabase.from("list_items").delete().eq("list_id", l.id);
-    await supabase.from("lists").delete().eq("id", l.id);
+    const { error } = await supabase.from("lists").delete().eq("id", l.id);
+    if (error) { setFeil("Lista ble ikke slettet. Prøv igjen."); return; }
     const igjen = lister.filter((x) => x.id !== l.id);
     setLister(igjen); setValgt(igjen[0]?.id ?? null);
   }
@@ -46,6 +48,7 @@ export default function ListsClient({ initialLists }: { initialLists: Liste[] })
       {aktiv ? (
         <>
           <ShoppingList key={aktiv.id} listId={aktiv.id} />
+          {feil && !ny && <Feil>{feil}</Feil>}
           {lister.length > 1 && <button className="mt-10 min-h-[44px] font-semibold text-hast" onClick={() => slett(aktiv)}>Slett lista «{aktiv.name}»</button>}
         </>
       ) : (

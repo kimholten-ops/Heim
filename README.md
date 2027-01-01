@@ -70,6 +70,19 @@ Databasen som er i bruk, er opprettet med `ny-database.sql` 1. januar 2027. Kjø
 Hver endring i databasen er en ny nummerert fil i `supabase/migrations/`. Radnivå-sikkerhet (RLS) gjør at hver
 familie bare ser sitt eget.
 
+## Ferske data
+
+- Alle skjermer henter på nytt når noen i familien endrer noe, når appen åpnes igjen, og når nettet kommer tilbake
+  (`src/lib/ferskt.ts`). Databasen skriver tidspunktet i `endringer`, én rad per familie, og appen lytter på den.
+- Det som ikke lot seg hente, skal aldri vises som tomt. Bruk `IkkeHentet` i `src/components/ui.tsx`.
+- Avtalen og hvem den gjelder, lagres i ett med `lagre_avtale`. Ingen valgt betyr hele familien.
+
+## Kalendere med lenke
+
+Legges inn under Familien. Tidsplanen for varsler henter hver av dem på nytt omtrent hver sjette time
+(`src/lib/calendar-import-sync.ts`). Avlyste avtaler blir ikke med, og det som er tatt ut av kalenderen, forsvinner her også.
+Svikter lenken, blir avtalene stående, og feilen vises på kalenderen.
+
 ## På hjemskjermen, med varsler
 
 Heim er en nettside som kan legges på hjemskjermen. iPhone viser varsler bare når den ligger der (iOS 16.4 eller nyere).

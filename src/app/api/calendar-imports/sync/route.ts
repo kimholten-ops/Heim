@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   }
   if (!importId) return NextResponse.json({ error: "Mangler importId." }, { status: 400 });
 
-  const result = await syncCalendarImport(importId);
+  const result = await syncCalendarImport(supabase, importId);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 422 });
   return NextResponse.json({ count: result.count });
 }
