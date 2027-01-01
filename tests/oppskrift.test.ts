@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  extractJsonLdBlocks, extractMicrodataRecipe, findRecipeNode, mapRecipeNode, parseDurationMinutes, splitIngredient, validateImportedRecipe,
+  extractJsonLdBlocks, extractMicrodataRecipe, findRecipeNode, mapRecipeNode, parseDurationMinutes, splitIngredient,
 } from "@/lib/recipe-parse";
 
 const SIDE = `<html><script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Uglegrøt",
@@ -36,10 +36,4 @@ test("varighet", () => {
   assert.equal(parseDurationMinutes("PT45M"), 45);
   assert.equal(parseDurationMinutes("P1DT1H"), 1500);
   assert.equal(parseDurationMinutes("tre kvarter"), null);
-});
-
-test("AI-svar som ikke er en oppskrift, avvises", () => {
-  assert.equal(validateImportedRecipe({ error: "ikke_oppskrift" }), null);
-  assert.equal(validateImportedRecipe({ title: "  " }), null);
-  assert.equal(validateImportedRecipe({ title: "Suppe", servings: 3.6, ingredients: [{ name: "" }, { name: "løk" }] })?.ingredients.length, 1);
 });

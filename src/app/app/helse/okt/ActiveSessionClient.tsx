@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { X, Plus, Check, Search, Timer, ChevronLeft, Sparkles, Upload } from "lucide-react";
+import { X, Plus, Check, Search, Timer, ChevronLeft, Upload } from "lucide-react";
 import { Card, Sheet, StatCard } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { Exercise } from "@/lib/exercises";
@@ -16,7 +16,7 @@ type SessionType = "styrke" | "cardio" | "yoga" | "mobilitet" | "annet";
 const REST_OPTIONS = [60, 90, 120];
 const TYPE_LABELS: Record<SessionType, string> = { styrke: "Styrke", cardio: "Cardio", yoga: "Yoga", mobilitet: "Mobilitet", annet: "Annet" };
 
-export default function ActiveSessionClient({ memberId, aiCoachEnabled, stravaEnabled }: { memberId: string; aiCoachEnabled: boolean; stravaEnabled: boolean }) {
+export default function ActiveSessionClient({ memberId, stravaEnabled }: { memberId: string; stravaEnabled: boolean }) {
   const [supabase] = useState(() => createClient());
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -209,8 +209,6 @@ export default function ActiveSessionClient({ memberId, aiCoachEnabled, stravaEn
   /* ── Avslutt økt ── */
   const [finishing, setFinishing] = useState(false);
   const [summary, setSummary] = useState<{ duration: string; sets: number | null; tonnage: number | null; distance: number | null } | null>(null);
-  const [coachText, setCoachText] = useState<string | null>(null);
-  const [coachLoading, setCoachLoading] = useState(false);
   const [stravaExporting, setStravaExporting] = useState(false);
   const [stravaUrl, setStravaUrl] = useState<string | null>(null);
   const [stravaError, setStravaError] = useState<string | null>(null);
@@ -251,23 +249,6 @@ export default function ActiveSessionClient({ memberId, aiCoachEnabled, stravaEn
       setSummary({ duration: formatDuration(startedAt, finishedAt), sets: null, tonnage: null, distance: distanceKm });
     }
     setFinishing(false);
-
-    // AI-coachen er en bonus etter at treningsdataen uansett er lagret — feil
-    // her (avslått/rate-limitert/utilgjengelig) skal aldri blokkere flyten.
-    if (aiCoachEnabled) {
-      setCoachLoading(true);
-      try {
-        const res = await fetch("/api/veileder/trening", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId }),
-        });
-        const json = await res.json();
-        if (res.ok) setCoachText(json.text ?? null);
-      } catch {
-        // stille
-      } finally {
-        setCoachLoading(false);
-      }
-    }
   }
 
   if (loading) {
@@ -429,18 +410,6 @@ export default function ActiveSessionClient({ memberId, aiCoachEnabled, stravaEn
             {summary.sets != null && <StatCard label="Sett" value={String(summary.sets)} />}
             {summary.tonnage != null && <StatCard label="Tonnasje" value={`${summary.tonnage.toLocaleString("nb-NO")} kg`} />}
             {summary.distance != null && <StatCard label="Distanse" value={`${summary.distance} km`} />}
-          </div>
-        )}
-        {(coachLoading || coachText) && (
-          <div className="bg-accent-weak rounded-[13px] p-3 mb-5">
-            <p className="text-[11px] font-[600] text-accent uppercase tracking-wide12 mb-1.5 flex items-center gap-1.5">
-              <Sparkles size={12} /> AI-coach
-            </p>
-            {coachLoading ? (
-              <p className="text-[13.5px] text-text-3">Vurderer økta…</p>
-            ) : (
-              <p className="text-[13.5px] text-fg whitespace-pre-wrap">{coachText}</p>
-            )}
           </div>
         )}
         {stravaEnabled && (

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 
   const { data: session } = await supabase
     .from("workout_sessions")
-    .select("id, template_id, type, started_at, finished_at, distance_km, ai_review, strava_activity_id")
+    .select("id, template_id, type, started_at, finished_at, distance_km, strava_activity_id")
     .eq("id", sessionId).eq("member_id", member.memberId).maybeSingle();
   if (!session) return NextResponse.json({ error: "Fant ikke økten." }, { status: 404 });
   if (!session.finished_at) return NextResponse.json({ error: "Økten er ikke avsluttet ennå." }, { status: 400 });
@@ -48,7 +48,6 @@ export async function POST(req: NextRequest) {
       startDateLocal: session.started_at,
       elapsedTimeSeconds,
       distanceMeters: session.distance_km != null ? session.distance_km * 1000 : undefined,
-      description: session.ai_review ? `AI-coach: ${session.ai_review}` : undefined,
     });
     await supabase.from("workout_sessions").update({ strava_activity_id: activity.id }).eq("id", sessionId);
     return NextResponse.json({ url: `https://www.strava.com/activities/${activity.id}`, activityId: activity.id, cached: false });

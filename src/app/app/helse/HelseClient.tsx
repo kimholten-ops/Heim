@@ -6,14 +6,13 @@ import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
 import {
   Plus, X, Dumbbell, ChevronRight, Search, ArrowUp, ArrowDown,
-  Pencil, Calendar, Play, Clock, HeartPulse, Flower2, Move, Activity, Sparkles, Link2, Unplug, Upload,
+  Pencil, Calendar, Play, Clock, HeartPulse, Flower2, Move, Activity, Link2, Unplug, Upload,
 } from "lucide-react";
 import { Card, SectionLabel, EmptyState, Sheet } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { Exercise } from "@/lib/exercises";
 import { formatDuration, tonnage } from "@/lib/exercises";
 import KostholdCard from "./KostholdCard";
-import VeilederCard from "./VeilederCard";
 
 type Template = { id: string; name: string };
 type TemplateExercise = {
@@ -24,14 +23,14 @@ export type SessionType = "styrke" | "cardio" | "yoga" | "mobilitet" | "annet";
 type SessionRow = {
   id: string; template_id: string | null; started_at: string; finished_at: string | null;
   notes: string | null; calendar_event_id: string | null;
-  type: SessionType; distance_km: number | null; ai_review: string | null; strava_activity_id: number | null;
+  type: SessionType; distance_km: number | null; strava_activity_id: number | null;
   workout_sets: { reps: number | null; weight_kg: number | null; completed: boolean }[];
 };
 
 const TYPE_LABELS: Record<SessionType, string> = { styrke: "Styrke", cardio: "Cardio", yoga: "Yoga", mobilitet: "Mobilitet", annet: "Annet" };
 const TYPE_ICONS: Record<SessionType, typeof Dumbbell> = { styrke: Dumbbell, cardio: HeartPulse, yoga: Flower2, mobilitet: Move, annet: Activity };
 
-export default function HelseClient({ memberId, householdId, veilederEnabled, stravaEnabled }: { memberId: string; householdId: string; veilederEnabled: boolean; stravaEnabled: boolean }) {
+export default function HelseClient({ memberId, householdId, stravaEnabled }: { memberId: string; householdId: string; stravaEnabled: boolean }) {
   const [supabase] = useState(() => createClient());
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -82,7 +81,7 @@ export default function HelseClient({ memberId, householdId, veilederEnabled, st
       supabase.from("workout_templates").select("id, name").eq("member_id", memberId).order("created_at"),
       supabase.from("workout_template_exercises").select("*"),
       supabase.from("workout_sessions")
-        .select("id, template_id, started_at, finished_at, notes, calendar_event_id, type, distance_km, ai_review, strava_activity_id, workout_sets(reps, weight_kg, completed)")
+        .select("id, template_id, started_at, finished_at, notes, calendar_event_id, type, distance_km, strava_activity_id, workout_sets(reps, weight_kg, completed)")
         .eq("member_id", memberId).order("started_at", { ascending: false }).limit(40),
     ]);
     setExercises((ex ?? []) as Exercise[]);
@@ -420,10 +419,6 @@ export default function HelseClient({ memberId, householdId, veilederEnabled, st
         )}
 
         <KostholdCard memberId={memberId} householdId={householdId} />
-
-        {/* AI-veilederen skjules helt (ikke bare deaktivert) hvis
-            ANTHROPIC_API_KEY mangler i miljøet — appen fungerer 100 % uten. */}
-        {veilederEnabled && <VeilederCard memberId={memberId} />}
       </div>
 
       {/* ── Start-økt sheet ── */}
@@ -602,14 +597,6 @@ export default function HelseClient({ memberId, householdId, veilederEnabled, st
               ) : viewSession.notes ? (
                 <p className="text-[13px] text-text-2">{viewSession.notes}</p>
               ) : null}
-              {viewSession.ai_review && (
-                <div className="bg-accent-weak rounded-[13px] p-3">
-                  <p className="text-[11px] font-[600] text-accent uppercase tracking-wide12 mb-1.5 flex items-center gap-1.5">
-                    <Sparkles size={12} /> AI-coach
-                  </p>
-                  <p className="text-[13.5px] text-fg whitespace-pre-wrap">{viewSession.ai_review}</p>
-                </div>
-              )}
               {stravaEnabled && viewSession.finished_at && (
                 <div>
                   {viewSession.strava_activity_id ? (

@@ -5,8 +5,7 @@ import type { Database } from "@/types/supabase";
 // dele en fullført økt dit som en aktivitet. STRAVA_CLIENT_ID/SECRET kommer
 // fra en gratis, selv-registrert "API Application" på strava.com/settings/api
 // — mangler de, er stravaEnabled() false og hele funksjonen skjules stille i
-// UI-et (samme mønster som ANTHROPIC_API_KEY-graderingen i src/lib/ai.ts).
-// Appen fungerer 100 % uten.
+// UI-et. Appen fungerer 100 % uten.
 type Sb = SupabaseClient<Database>;
 
 const BASE_URL = "https://heim-virid.vercel.app";
@@ -16,10 +15,9 @@ export function stravaEnabled(): boolean {
   return !!process.env.STRAVA_CLIENT_ID && !!process.env.STRAVA_CLIENT_SECRET;
 }
 
-// Samme rolle-gate som resten av helse-modulen (kun voksne), men UTEN
-// household_role-innskrenkingen veilederen har — Strava-kobling er personlig
-// og gratis (ingen delt AI-kvote å beskytte), så gjester som er voksne skal
-// kunne koble til sin egen konto akkurat som de allerede logger egne økter.
+// Samme rolle-gate som resten av helse-modulen (kun voksne). Strava-kobling
+// er personlig og gratis, så gjester som er voksne skal kunne koble til sin
+// egen konto akkurat som de allerede logger egne økter.
 export type AdultMember = { memberId: string };
 
 export async function getAdultMember(supabase: Sb): Promise<AdultMember | null> {

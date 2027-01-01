@@ -178,9 +178,6 @@ export const articles: Article[] = [
 
       { type: "h2", text: "Steg 4: Del kalenderen med alle som trenger den" },
       { type: "p", text: "Skole- og SFO-avtaler er ofte relevante for flere enn foreldrene — besteforeldre som henter, en nabo som kjører til trening. Sørg for at kalenderen faktisk er delt med alle som trenger å se den, og at de vet at det er dit de skal se, ikke i en SMS-tråd." },
-
-      { type: "h2", text: "Om automatisk gjenkjenning av ukeplaner" },
-      { type: "p", text: "Flere familie-apper (inkludert enkelte av konkurrentene til Heim) har begynt å eksperimentere med AI som leser bilder av ukeplaner og foreslår hendelser automatisk. Vi jobber med noe tilsvarende i Heim, men det er ikke lansert ennå — akkurat nå er manuell innlegging, som beskrevet over, den mest pålitelige måten å få skoleskrivet inn i kalenderen på. Vi oppdaterer denne artikkelen når det endrer seg." },
     ],
   },
 

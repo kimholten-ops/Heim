@@ -1,4 +1,4 @@
-// Tolker oppskrifter fra HTML (JSON-LD og Microdata) og fra AI-svar. Rene funksjoner uten nettkall,
+// Tolker oppskrifter fra HTML (JSON-LD og Microdata). Rene funksjoner uten nettkall,
 // flyttet ut av /api/recipe-import så de kan testes.
 
 export type ImportedIngredient = { name: string; amount?: string; unit?: string };
@@ -196,33 +196,4 @@ export function extractMicrodataRecipe(html: string): ImportedRecipe | null {
 
   if (ingredients.length === 0 && !body) return null;
   return { title, image_url, servings, total_time_minutes, ingredients, body };
-}
-
-export function validateImportedRecipe(parsed: unknown): ImportedRecipe | null {
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const r = parsed as Record<string, unknown>;
-  if (typeof r.error === "string") return null; // f.eks. ikke_oppskrift
-  if (typeof r.title !== "string" || !r.title.trim()) return null;
-
-  const rawIngredients = Array.isArray(r.ingredients) ? r.ingredients : [];
-  const ingredients: ImportedIngredient[] = [];
-  for (const ing of rawIngredients) {
-    if (typeof ing !== "object" || ing === null) continue;
-    const io = ing as Record<string, unknown>;
-    if (typeof io.name !== "string" || !io.name.trim()) continue;
-    ingredients.push({
-      name: io.name.trim(),
-      amount: typeof io.amount === "string" ? io.amount : undefined,
-      unit: typeof io.unit === "string" ? io.unit : undefined,
-    });
-  }
-
-  return {
-    title: r.title.trim(),
-    image_url: null,
-    servings: typeof r.servings === "number" ? Math.round(r.servings) : null,
-    total_time_minutes: typeof r.total_time_minutes === "number" ? Math.round(r.total_time_minutes) : null,
-    ingredients,
-    body: typeof r.body === "string" && r.body.trim() ? r.body.trim() : null,
-  };
 }

@@ -3,5 +3,5 @@
   "outputDirectory": ".next",
   "framework": "nextjs",
   "regions": ["fra1"],
-  "git": { "deploymentEnabled": { "prove/qwen-tester": false } }
+  "git": { "deploymentEnabled": { "prove/*": false } }
 }
