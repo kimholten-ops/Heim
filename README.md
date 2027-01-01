@@ -51,7 +51,8 @@ Tegningene er laget med en bildegenerator (KI) og gjort om til enfargede SVG-er.
 
 ## Med ekte database
 
-1. Lag et Supabase-prosjekt i EU og kjør filene i `supabase/migrations/` i rekkefølge.
+1. Lag et Supabase-prosjekt i EU og kjør `supabase/ny-database.sql` i SQL-vinduet. Den er laget av migrasjonene med
+   `node scripts/lag-ny-database.mjs`, og `tests/database.test.ts` prøver den mot en tom Postgres.
 2. Kopier `.env.local.example` til `.env.local` og fyll inn adressen og nøklene.
 3. `npm run dev`
 
