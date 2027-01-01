@@ -96,7 +96,7 @@ export default function IdagSide() {
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Middag</span>
           <span className="mt-0.5 block text-[25px] font-bold leading-[1.1] tracking-[-0.01em]">{rett ?? "Ikke bestemt"}</span>
-          <span className="mt-1.5 block">{rett ? (kokk ? `${fornavn(kokk.name)} lager mat` : "Hvem lager mat?") : "Velg en rett"}</span>
+          <span className="mt-1.5 block">{rett ? (kokk ? `${fornavn(kokk.name)} lager mat` : "Hvem lager mat?") : gjest ? "" : "Velg en rett"}</span>
         </span>
         <TegnFor tekst={rett ?? ""} slags="middag" size={104} />
       </Link>
@@ -114,7 +114,7 @@ export default function IdagSide() {
                 </span>
                 <Stempler folk={members.filter((m) => m.id === t.assigned_to)} />
               </div>
-            )) : <Tomt tegn="rose">Alt for i dag er gjort.</Tomt>}
+            )) : <Tomt tegn="rose">Ingenting må gjøres i dag.</Tomt>}
           </Del>
 
           <Link href="/app/lister" className="mt-6 flex items-center gap-4 border-y-2 border-strek py-3">

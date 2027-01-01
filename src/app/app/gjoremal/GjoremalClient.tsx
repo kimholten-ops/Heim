@@ -99,7 +99,7 @@ export default function GjoremalClient() {
       {feil && <Feil>{feil}</Feil>}
 
       {laster ? <div className="mt-6"><Laster /></div> : !apne.length ? (
-        <div className="mt-4"><Tomt tegn="kopp">{hvem.length ? `${fornavn(members.find((m) => m.id === hvem[0])?.name ?? "")} har ingenting å gjøre.` : "Alt er gjort."}</Tomt></div>
+        <div className="mt-4"><Tomt tegn="kopp">{hvem.length ? `${fornavn(members.find((m) => m.id === hvem[0])?.name ?? "")} har ingenting å gjøre.` : ferdige.length ? "Alt er gjort." : "Her kommer det som må gjøres hjemme. Husarbeid kan gå på rundgang i familien."}</Tomt></div>
       ) : grupper(apne).map((g) => (
         <Del key={g.navn} tittel={g.navn} className="mt-7">
           {g.rader.map((t) => (

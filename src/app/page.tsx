@@ -20,7 +20,7 @@ export default function Forside() {
             <h2 className="text-[32px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[42px]">Et tegn for alt som skjer</h2>
             <p className="mt-3 max-w-[52ch] text-[18px] leading-relaxed">Før hadde husene en primstav, en kalender av tre med utskårne tegn for viktige dager. Heim bruker den samme ideen. Skriv «tannlege», og dagen får en tann. Da skjønner også de som ikke kan lese ennå, hva de skal.</p>
           </div>
-          <div className="flex gap-5 text-blekk"><Tegn navn="tann" size={92} /><Tegn navn="ball" size={92} /><Tegn navn="kake" size={92} /></div>
+          <div className="flex justify-between gap-3 sm:gap-5"><Tegn navn="tann" size={80} /><Tegn navn="ball" size={80} /><Tegn navn="kake" size={80} /></div>
         </section>
 
         <section className="mt-16 bg-blekk text-ark">

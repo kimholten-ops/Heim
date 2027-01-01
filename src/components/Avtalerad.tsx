@@ -29,7 +29,7 @@ export default function Avtalerad({ h, neste, onClick }: { h: Hendelse; neste?: 
           </span>
         )}
       </span>
-      <Stempler folk={folk} />
+      {folk.length > 2 && folk.length === members.length ? <span className="font-bold">Alle</span> : <Stempler folk={folk} />}
     </button>
   );
 }

@@ -135,7 +135,7 @@ export default function MaaltiderClient() {
               {navn ? <span className={cn("block font-bold leading-tight", her ? "text-[24px]" : "text-[19px]")}>{navn}</span> : <span className={her ? "" : "text-blekk-2"}>{gjest ? "Ikke bestemt" : "Velg middag"}</span>}
             </span>
             <Stempler folk={members.filter((x) => x.id === m?.cook_id)} />
-            {navn ? <TegnFor tekst={navn} slags="middag" size={her ? 76 : 48} /> : <span className="flex h-[48px] w-[48px] items-center justify-center"><Plus size={22} strokeWidth={2.6} /></span>}
+            {navn ? <TegnFor tekst={navn} slags="middag" size={her ? 76 : 48} /> : <span className="flex h-[48px] w-[48px] items-center justify-center">{!gjest && <Plus size={22} strokeWidth={2.6} />}</span>}
           </button>
         );
       })}

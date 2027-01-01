@@ -4,6 +4,7 @@
 //   npm run demo:data          (denne, på port 54321)
 //   npm run demo               (appen på port 3000 mot denne)
 //   Logg inn med hvilken som helst e-post og passord.
+//   DEMO=tom gir en familie uten innhold, DEMO=gjest logger inn som gjest, DEMO=ny er en bruker uten familie.
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 
@@ -55,6 +56,11 @@ const gjor = (title, n, assigned_to, rotation_id = null) => db.todos.push({ id: 
 gjor("Levere bøker på biblioteket", -2, PERNILLE); gjor("Ta ut søppelet", 0, RAGNAR); gjor("Brette klær", 0, TURID);
 gjor("Betale korpskontingenten", 2, TURID); gjor("Bestille time til dekkskift", 9, RAGNAR); gjor("Støvsuge bilen", null, null);
 db.todo_rotations.push({ id: id(31), household_id: H, todo_list_id: id(21), title: "Tømme oppvaskmaskinen", member_order: [PERNILLE, RAGNAR, TURID], current_index: 0, frequency: "daily", next_due: isoDag(new Date()), active: true, created_at: naa() });
+
+const { DEMO } = process.env;
+if (DEMO === "tom") for (const t of ["events", "event_members", "meals", "recipes", "lists", "list_items", "todo_lists", "todos", "todo_rotations"]) db[t] = [];
+if (DEMO === "gjest") db.members[0].household_role = "gjest";
+if (DEMO === "ny") { db.profiles[0].active_household_id = null; db.members = []; db.households = []; }
 
 const bruker = { id: BRUKER, aud: "authenticated", role: "authenticated", email: "turid@example.com", app_metadata: {}, user_metadata: { name: "Turid" }, created_at: naa() };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
