@@ -5,7 +5,7 @@ import { articles, getArticle, type ArticleBlock } from "@/content/articles";
 import ArticleCTA from "@/components/ArticleCTA";
 import Ramme from "@/components/Ramme";
 
-const BASE_URL = "https://heim-virid.vercel.app";
+import { ADRESSE } from "@/lib/oppsett";
 
 export function generateStaticParams() {
   return articles.map((a) => ({ slug: a.slug }));
@@ -21,11 +21,11 @@ export async function generateMetadata(
   return {
     title: article.title,
     description: article.description,
-    alternates: { canonical: `${BASE_URL}/artikler/${article.slug}` },
+    alternates: { canonical: `${ADRESSE}/artikler/${article.slug}` },
     openGraph: {
       title: article.title,
       description: article.description,
-      url: `${BASE_URL}/artikler/${article.slug}`,
+      url: `${ADRESSE}/artikler/${article.slug}`,
       type: "article",
       publishedTime: article.date,
       images: [{ url: "/heim-512.png", width: 512, height: 512, alt: "Heim" }],
@@ -72,9 +72,9 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     publisher: {
       "@type": "Organization",
       name: "Heim",
-      logo: { "@type": "ImageObject", url: `${BASE_URL}/heim-512.png` },
+      logo: { "@type": "ImageObject", url: `${ADRESSE}/heim-512.png` },
     },
-    mainEntityOfPage: { "@type": "WebPage", "@id": `${BASE_URL}/artikler/${article.slug}` },
+    mainEntityOfPage: { "@type": "WebPage", "@id": `${ADRESSE}/artikler/${article.slug}` },
   };
 
   return (

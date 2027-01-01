@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { safeFetchText } from "@/lib/safe-fetch";
+import { ADRESSE } from "@/lib/oppsett";
 import { lesKalender, type ImportRad } from "@/lib/ics-import";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -22,7 +23,7 @@ export async function syncCalendarImport(importId: string): Promise<{ ok: true; 
     const text = await safeFetchText(imp.source_url, {
       maxBytes: MAX_BYTES,
       timeoutMs: FETCH_TIMEOUT_MS,
-      userAgent: "Heim/1.0 (+https://heim-virid.vercel.app)",
+      userAgent: `Heim/1.0 (+${ADRESSE})`,
     });
     const fra = new Date(), til = new Date();
     fra.setMonth(fra.getMonth() - WINDOW_PAST_MONTHS); til.setMonth(til.getMonth() + WINDOW_FUTURE_MONTHS);

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import KontoKnapp from "@/components/KontoKnapp";
 import { Tegn } from "@/components/tegn";
 
 export default function ArticleCTA() {
@@ -6,7 +6,7 @@ export default function ArticleCTA() {
     <div className="my-9 flex flex-wrap items-center gap-5 bg-stav px-5 py-5">
       <Tegn navn="stav" size={72} />
       <div className="min-w-[200px] flex-1"><p className="text-[21px] font-bold">Prøv Heim</p><p>Felles kalender, middager, handleliste og gjøremål. Gratis og uten reklame.</p></div>
-      <Link href="/login?tab=signup" className="knapp">Lag konto</Link>
+      <KontoKnapp tekst="Lag konto" />
     </div>
   );
 }

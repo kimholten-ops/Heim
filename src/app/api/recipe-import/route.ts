@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeFetchText } from "@/lib/safe-fetch";
+import { ADRESSE } from "@/lib/oppsett";
 import { checkRateLimit, checkIpRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   extractJsonLdBlocks, findRecipeNode, mapRecipeNode, extractMicrodataRecipe, htmlToPlainText,
@@ -15,7 +16,7 @@ async function safeFetchHtml(rawUrl: string): Promise<string> {
   return safeFetchText(rawUrl, {
     maxBytes: MAX_BYTES,
     timeoutMs: FETCH_TIMEOUT_MS,
-    userAgent: "Heim/1.0 (+https://heim-virid.vercel.app)",
+    userAgent: `Heim/1.0 (+${ADRESSE})`,
   });
 }
 

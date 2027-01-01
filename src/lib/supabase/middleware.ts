@@ -1,11 +1,15 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { HAR_DATABASE } from "@/lib/oppsett";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 // Holder innloggings-sesjonen oppdatert og sender uinnloggede til /login.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
+  if (!HAR_DATABASE) {
+    return request.nextUrl.pathname.startsWith("/app") ? NextResponse.redirect(new URL("/login", request.url)) : response;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

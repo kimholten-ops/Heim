@@ -1,4 +1,4 @@
-import Link from "next/link";
+import KontoKnapp from "@/components/KontoKnapp";
 import Ramme from "@/components/Ramme";
 import ForsideStav from "@/components/ForsideStav";
 import { Tegn } from "@/components/tegn";
@@ -10,7 +10,7 @@ export default function Forside() {
         <section className="mx-auto max-w-[1040px] px-5 pb-8 pt-8 sm:pt-14">
           <h1 className="max-w-[15ch] text-[44px] font-bold leading-[0.98] tracking-[-0.03em] sm:text-[72px]">Hvem skal hvor, og hva er til middag?</h1>
           <p className="mt-5 max-w-[46ch] text-[19px] leading-snug sm:text-[21px]">Heim samler avtaler, middager, handleliste og gjøremål for hele familien. Alle ser det samme, med en gang.</p>
-          <Link href="/login?tab=signup" className="knapp mt-7 !px-7 text-[18px]">Lag konto gratis</Link>
+          <KontoKnapp stor />
         </section>
 
         <ForsideStav />
@@ -41,7 +41,7 @@ export default function Forside() {
         <section className="mx-auto max-w-[1040px] px-5 pt-16">
           <h2 className="text-[28px] font-bold tracking-[-0.02em]">Det Heim ikke har</h2>
           <p className="mt-2 max-w-[56ch] text-[18px] leading-relaxed">Ingen reklame. Ingen poeng eller streaker. Ingen kunstig intelligens som leser det dere skriver. Appen er gratis.</p>
-          <Link href="/login?tab=signup" className="knapp mt-6 !px-7 text-[18px]">Lag konto gratis</Link>
+          <KontoKnapp stor />
         </section>
       </main>
     </Ramme>
