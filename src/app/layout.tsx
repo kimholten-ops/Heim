@@ -9,7 +9,7 @@ const familjen = Familjen_Grotesk({ subsets: ["latin", "latin-ext"], variable: "
 const BASE_URL = "https://heim-virid.vercel.app";
 
 export const viewport: Viewport = {
-  themeColor: "#e3eaee",
+  themeColor: "#f4f8fa",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

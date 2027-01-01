@@ -15,7 +15,7 @@ export default function Avtalerad({ h, neste, onClick }: { h: Hendelse; neste?: 
   const ferdig = !h.all_day && Date.parse(h.end_at) < Date.now();
   return (
     <button type="button" onClick={onClick}
-      className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-3 px-5 py-2.5 text-left", neste && "bg-lys", ferdig && "opacity-55")}>
+      className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-3 px-5 py-2.5 text-left", neste && "bg-lys", ferdig && "text-blekk-2")}>
       <span className="w-[54px] flex-shrink-0 font-bold tabular-nums leading-tight">
         {h.all_day ? <span className="text-[15px]">Hele dagen</span> : <span className="text-[19px]">{klokke(h.start_at)}</span>}
       </span>

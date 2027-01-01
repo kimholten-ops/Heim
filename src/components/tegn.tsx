@@ -1,11 +1,16 @@
 import { finnes, tegnFor, type Slags } from "@/lib/tegn";
 import { cn } from "@/lib/utils";
 
-/** Et utskåret tegn i trykkfargen. Pynt for den som leser, hovedsaken for den som ikke gjør det. */
+const KODETEGNET = ["rose", "stav"]; // tegnet i kode, like tydelige i alle størrelser
+
+/** Et utskåret tegn i trykkfargen. Pynt for den som leser, hovedsaken for den som ikke gjør det.
+    Små tegn har egne filer med bredere snitt. Tegn skal alltid stå mørke på lyst, aldri omvendt. */
 export function Tegn({ navn, size = 48, className }: { navn: string; size?: number; className?: string }) {
+  const fil = finnes(navn) ? navn : "rose";
+  const mappe = size <= 90 && !KODETEGNET.includes(fil) ? "/tegn/liten" : "/tegn";
   return (
     <span aria-hidden className={cn("tegn", className)}
-      style={{ width: size, height: size, "--tegn": `url(/tegn/${finnes(navn) ? navn : "rose"}.svg)` } as React.CSSProperties} />
+      style={{ width: size, height: size, "--tegn": `url(${mappe}/${fil}.svg)` } as React.CSSProperties} />
   );
 }
 

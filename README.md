@@ -44,7 +44,7 @@ Tegningene er laget med en bildegenerator (KI) og gjort om til enfargede SVG-er.
 
 ## Utseende
 
-- Én mørk trykkfarge på kaldt papir, og gult bare på det som gjelder nå. Fargene står i `src/app/globals.css`.
+- Tegnene står alltid mørke på lyst, aldri omvendt. Små tegn har egne filer med bredere snitt (`public/tegn/liten`). Gult brukes bare på det som gjelder nå. Fargene står i `src/app/globals.css`.
 - Primstaven hadde en sommerside fra 14. april og en vinterside fra 14. oktober. Det har Heim også (`src/lib/sesong.ts`).
 - Hver i familien har sin farge og sin forbokstav (`src/lib/folk.ts`). Farge står aldri alene.
 - Skrift: Familjen Grotesk. Rette hjørner, ingen skygger, ingen kort.

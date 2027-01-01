@@ -23,7 +23,7 @@ export default function Forside() {
           <div className="flex justify-between gap-3 sm:gap-5"><Tegn navn="tann" size={80} /><Tegn navn="ball" size={80} /><Tegn navn="kake" size={80} /></div>
         </section>
 
-        <section className="mt-16 bg-blekk text-ark">
+        <section className="mt-16 bg-stav">
           <div className="mx-auto flex max-w-[1040px] flex-wrap items-center gap-x-12 gap-y-4 px-5 py-10">
             <Tegn navn="gryte" size={200} />
             <div className="min-w-[260px] flex-1">

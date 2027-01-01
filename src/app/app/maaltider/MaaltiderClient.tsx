@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
 import { Ark, Del, Feil, FolkValg, Hake, IkonKnapp, Laster, Merke, Stempler, Tomt, Topp, Valg } from "@/components/ui";
-import { Tegn, TegnFor } from "@/components/tegn";
+import { TegnFor } from "@/components/tegn";
 import { dagsnavn, fraIso, isoDag, mandag, plussDager, stor, ukenummer } from "@/lib/dato";
 import { forsteListe } from "@/lib/hendelser";
 import { ingredientLines, mergeIngredients, type Ingredient } from "@/lib/ingredients";
@@ -129,7 +129,7 @@ export default function MaaltiderClient() {
         const iso = isoDag(d), m = middager.find((x) => x.date === iso), navn = rettFor(m), her = iso === idag;
         return (
           <button key={iso} type="button" onClick={() => velgDag(iso)}
-            className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-4 px-5 text-left", her ? "bg-blekk py-4 text-ark" : "border-t-2 border-strek py-2.5", iso < idag && "opacity-60")}>
+            className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-4 px-5 text-left", her ? "bg-lys py-4" : "border-t-2 border-strek py-2.5", iso < idag && "text-blekk-2")}>
             <span className="w-[74px] flex-shrink-0 font-semibold">{her ? "I dag" : stor(d.toLocaleDateString("nb-NO", { weekday: "long" }))}</span>
             <span className="min-w-0 flex-1">
               {navn ? <span className={cn("block font-bold leading-tight", her ? "text-[24px]" : "text-[19px]")}>{navn}</span> : <span className={her ? "" : "text-blekk-2"}>{gjest ? "Ikke bestemt" : "Velg middag"}</span>}
@@ -140,7 +140,7 @@ export default function MaaltiderClient() {
         );
       })}
 
-      {!gjest && ukasIngredienser.length > 0 && <button className="knapp mt-5 w-full" onClick={() => aapneHandle(ukasIngredienser)}><Tegn navn="nett" size={28} />Lag handleliste for uka</button>}
+      {!gjest && ukasIngredienser.length > 0 && <button className="knapp mt-5 w-full" onClick={() => aapneHandle(ukasIngredienser)}>Lag handleliste for uka</button>}
       <div aria-live="polite">{lagtTil && <p className="mt-3 font-semibold">{lagtTil}</p>}</div>
 
       <Del tittel="Oppskrifter" hoyre={!gjest && <button className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold" onClick={() => rediger(null)}><Plus size={20} strokeWidth={2.6} />Ny</button>}>

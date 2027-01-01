@@ -5,23 +5,25 @@
 /* Heim: linosnitt i én farge på lyst papir. Primstaven hadde en vinterside og en sommerside,
    og appen snur seg på de samme datoene (src/lib/sesong.ts). Formen er lik, bare fargen skifter. */
 :root, [data-side="vinter"] {
-  --blekk:    #15324d;   /* trykkfargen: tekst, tegn og knapper */
+  --blekk:    #0f2438;   /* trykkfargen: tekst, tegn og knapper */
   --blekk-2:  #41596c;   /* tekst nummer to */
-  --papir:    #e3eaee;
-  --ark:      #f6f9fa;
-  --felt:     #cfdbe2;
-  --strek:    #a9bcc8;
+  --papir:    #f4f8fa;
+  --ark:      #ffffff;
+  --felt:     #d9e8f0;
+  --stav:     #a9d6ea;   /* flatene tegnene står på, alltid lyse */
+  --strek:    #9dbccb;
 }
 [data-side="sommer"] {
-  --blekk:    #1f4029;
+  --blekk:    #12331f;
   --blekk-2:  #4c6250;
-  --papir:    #e7ecd9;
-  --ark:      #f8faf1;
-  --felt:     #d3dcbd;
-  --strek:    #b0bd95;
+  --papir:    #f4f8ef;
+  --ark:      #ffffff;
+  --felt:     #dcebd0;
+  --stav:     #b5dd9c;
+  --strek:    #a3bf93;
 }
 :root {
-  --lys:      #f6c445;   /* lyset i vinduet: i dag og neste */
+  --lys:      #ffc928;   /* lyset i vinduet: i dag og neste */
   --hast:     #b3261e;
 }
 

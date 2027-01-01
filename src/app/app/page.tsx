@@ -91,8 +91,7 @@ export default function IdagSide() {
         )) : <Tomt tegn="kopp">Ingen avtaler i dag.</Tomt>}
       </Del>
 
-      {/* Middagen er et helt trykk: lyst tegn skåret ut av en mørk plate */}
-      <Link href="/app/maaltider" className="-mx-5 mt-6 flex items-center gap-4 bg-blekk px-5 py-4 text-ark">
+      <Link href="/app/maaltider" className="-mx-5 mt-6 flex items-center gap-4 bg-stav px-5 py-4">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Middag</span>
           <span className="mt-0.5 block text-[25px] font-bold leading-[1.1] tracking-[-0.01em]">{rett ?? "Ikke bestemt"}</span>
@@ -107,7 +106,7 @@ export default function IdagSide() {
             {laster ? <Laster /> : gjoremal.length ? gjoremal.map((t) => (
               <div key={t.id} className="flex items-center gap-3 py-2">
                 <Hake paa={t.completed} onClick={() => kryss(t)} navn={t.title} />
-                <TegnFor tekst={t.title} slags="gjoremal" size={38} className={t.completed ? "opacity-40" : ""} />
+                <TegnFor tekst={t.title} slags="gjoremal" size={42} className={t.completed ? "opacity-40" : ""} />
                 <span className="min-w-0 flex-1">
                   <span className={t.completed ? "text-[17px] text-blekk-2 line-through" : "text-[17px] font-semibold"}>{t.title}</span>
                   {!t.completed && t.due_date! < idag && <span className="block text-[15px] font-semibold text-hast">Skulle vært gjort {new Date(`${t.due_date}T12:00`).toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long" })}</span>}

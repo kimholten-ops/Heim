@@ -27,7 +27,7 @@ export default function BottomNav() {
           return (
             <Link key={href} href={href} aria-current={her ? "page" : undefined}
               className={cn("flex flex-1 flex-col items-center gap-1 pb-2 pt-2", her && "bg-lys")}>
-              <Tegn navn={tegn} size={32} />
+              <Tegn navn={tegn} size={36} />
               <span className={cn("text-[13px] leading-none", her ? "font-bold" : "font-medium")}>{navn}</span>
             </Link>
           );

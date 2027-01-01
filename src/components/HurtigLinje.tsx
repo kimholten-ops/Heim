@@ -47,8 +47,8 @@ export default function HurtigLinje({ onLagret }: { onLagret: () => void }) {
 
   const Mot = ({ slags, tegn, navn, av }: { slags: "avtale" | "gjoremal" | "handle"; tegn: string; navn: string; av?: boolean }) => (
     <button type="button" disabled={lagrer || av} onClick={() => lagre(slags)}
-      className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-kant bg-blekk px-2 font-semibold text-ark disabled:opacity-40">
-      <Tegn navn={tegn} size={26} />{navn}
+      className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-kant bg-stav px-2 font-semibold disabled:opacity-40">
+      <Tegn navn={tegn} size={30} />{navn}
     </button>
   );
 
@@ -64,7 +64,7 @@ export default function HurtigLinje({ onLagret }: { onLagret: () => void }) {
           <div className="flex gap-2">
             <Mot slags="avtale" tegn="stav" navn="Avtale" av={!naar} />
             <Mot slags="gjoremal" tegn="rose" navn="Gjøremål" />
-            <Mot slags="handle" tegn="gryte" navn="Handle" />
+            <Mot slags="handle" tegn="nett" navn="Handle" />
           </div>
         </div>
       )}

@@ -19,7 +19,9 @@ const TEGN: [string, string, Slags?][] = [
 for (const [tekst, navn, slags] of TEGN) test(`«${tekst}» får tegnet ${navn}`, () => assert.equal(tegnnavn(tekst, slags), navn));
 
 test("lista over tegn stemmer med mappa", () => {
-  assert.deepEqual([...FILER].sort(), readdirSync("public/tegn").map((f) => f.replace(".svg", "")).sort());
+  assert.deepEqual([...FILER].sort(), readdirSync("public/tegn").filter((f) => f.endsWith(".svg")).map((f) => f.replace(".svg", "")).sort());
+  // de to som er tegnet i kode, trenger ingen egen utgave for små størrelser
+  assert.deepEqual([...FILER].filter((f) => !["rose", "stav"].includes(f)).sort(), readdirSync("public/tegn/liten").map((f) => f.replace(".svg", "")).sort());
 });
 test("det vises alltid et tegn som finnes", () => {
   for (const [tekst, , slags] of TEGN) assert.ok(FILER.includes(tegnFor(tekst, slags)), tekst);

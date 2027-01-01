@@ -86,7 +86,7 @@ export default function KalenderClient() {
       {visning === "uke"
         ? <div className="-mx-5"><Ukestav mandag={man} hendelser={mine} valgt={valgtIso} onVelg={gaaTil} /></div>
         : (
-          <div className="-mx-5 bg-blekk px-px pb-px text-ark">
+          <div className="-mx-5 bg-stav px-px pb-px">
             <div className="grid grid-cols-7 py-2 text-center text-[14px] font-semibold">{["ma", "ti", "on", "to", "fr", "lø", "sø"].map((d) => <span key={d}>{d}</span>)}</div>
             <div className="grid grid-cols-7 gap-px">
               {Array.from({ length: 42 }, (_, i) => plussDager(fra, i)).map((d) => {
@@ -96,7 +96,7 @@ export default function KalenderClient() {
                     aria-label={`${d.toLocaleDateString("nb-NO", { day: "numeric", month: "long" })}, ${dagens.length} avtaler`}
                     className={cn("flex h-[62px] flex-col items-center gap-1 pt-1.5 text-blekk", iso === idag ? "bg-lys" : d.getMonth() === dag.getMonth() ? "bg-ark" : "bg-felt text-blekk-2")}>
                     <span className="text-[15px] font-bold leading-none tabular-nums">{d.getDate()}</span>
-                    {dagens[0] && <Tegn navn={tegnFor(dagens[0].title)} size={26} />}
+                    {dagens[0] && <Tegn navn={tegnFor(dagens[0].title)} size={30} />}
                     <span className="flex h-[5px] gap-[2px]">{dagens.slice(1, 5).map((h) => <span key={h.id + h.start_at} className="h-full w-[2.5px] bg-current" />)}</span>
                   </button>
                 );

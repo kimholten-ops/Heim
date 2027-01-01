@@ -1,2 +1,2 @@
 // Laget av scripts/tegn/lag_svg.py. Ikke rediger for hånd.
-export const FILER: readonly string[] = ["ball", "bil", "boker", "fisk", "gryte", "hus", "kake", "klesvask", "kopp", "nett", "oppvask", "pannekaker", "rose", "sekk", "ski", "soppel", "stav", "svommebriller", "tann", "visp"];
+export const FILER: readonly string[] = ["ball", "bil", "boker", "buss", "fisk", "gran", "gryte", "gulrot", "hund", "hus", "kake", "klesvask", "koffert", "konvolutt", "kopp", "kost", "kylling", "nett", "nokkel", "oppvask", "pakke", "pannekaker", "pasta", "pizza", "polse", "rose", "sekk", "ski", "soppel", "stav", "svommebriller", "tann", "visp"];
