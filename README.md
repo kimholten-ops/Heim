@@ -10,7 +10,7 @@ Alt som ikke hjelper med det, hører hjemme i en annen app. Det er ingen KI-funk
 | Adresse | Hva |
 |---|---|
 | `/app` | I dag: uka, ett felt for å legge til, avtaler, middag, gjøremål og handleliste |
-| `/app/kalender` | Uke og måned, avtaler som gjentas, og flere avtaler på én gang fra en ukeplan |
+| `/app/kalender` | Agenda som ruller dag for dag, og måned. Avtaler som gjentas, og flere avtaler på én gang fra en ukeplan |
 | `/app/maaltider` | Ukas middager, oppskrifter og handleliste av dem |
 | `/app/lister` | Handlelister som oppdateres hos alle samtidig |
 | `/app/gjoremal` | Gjøremål med frist, og husarbeid som går på rundgang |
