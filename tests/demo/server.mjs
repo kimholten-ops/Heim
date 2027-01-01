@@ -30,7 +30,7 @@ const db = {
   todo_lists: [{ id: id(21), household_id: H, name: "Hjemme", icon: "", color: "#15324d", created_at: naa() }], todos: [], todo_rotations: [],
   notifications: [], calendar_feeds: [], calendar_imports: [], push_subscriptions: [], household_invites: [],
 };
-// Det samme som funksjonene i 0029_en_gang.sql. De ekte prøves i tests/database.test.ts.
+// En enkel utgave av funksjonene i 0029_en_gang.sql. De ekte prøves i tests/database.test.ts.
 const norskDag = (t) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date(t));
 const dagenFoer = (d) => new Date(Date.parse(d) - 86_400_000).toISOString().slice(0, 10);
 function lagreAvtale(p) {

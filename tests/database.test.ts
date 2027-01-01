@@ -315,6 +315,43 @@ test("denne og alle senere: serien deles, og det som er avlyst og endret, følge
   await som("Turid", "delete from events where id = $1", [id]);
 });
 
+test("flyttes serien til en annen ukedag, følger avlyste og endrede ganger med", async () => {
+  const id = await nySerie("Yoga");   // mandager
+  await avlys(id, "2027-02-22");
+  await endre(id, { dag: "2027-02-15", tittel: "Yoga ute", start: "2027-02-17T16:00Z" });
+  const ny = await endre(id, { dag: "2027-02-08", resten: true, tittel: "Yoga tirsdag", start: "2027-02-09T16:00Z", gjenta: "weekly" });
+  assert.deepEqual(await dager("Yoga"), ["02-01 Yoga", "02-09 Yoga tirsdag", "02-17 Yoga ute", "03-02 Yoga tirsdag", "03-09 Yoga tirsdag"]);
+  // så alle gangene, fra tirsdag til søndag, med første gang en uke senere
+  await som("Turid", "select lagre_avtale($1, 'Yoga søndag', '2027-02-14T16:00Z', '2027-02-14T17:00Z', false, null, 'weekly', '{}', $2)", [hus, ny]);
+  assert.deepEqual(await dager("Yoga"), ["02-01 Yoga", "02-14 Yoga søndag", "02-17 Yoga ute", "03-07 Yoga søndag", "03-14 Yoga søndag"]);
+  await som("Turid", "select angre_avlysning($1, '2027-02-28')", [ny]);
+  assert.ok((await dager("Yoga")).includes("02-28 Yoga søndag"), "den avlyste kan fortsatt settes opp igjen");
+  await som("Turid", "delete from events where id in ($1, $2)", [id, ny]);
+});
+
+test("tar serien slutt tidligere, blir endrede ganger etter siste dag borte", async () => {
+  const lagre = (id: unknown, gjenta: string, slutter: string | null) => som("Turid", "select lagre_avtale($1, 'Golf', '2027-02-01T16:00Z', '2027-02-01T17:00Z', false, null, $3, '{}', $2, $4)", [hus, id, gjenta, slutter]);
+  const id = await nySerie("Golf");
+  await endre(id, { dag: "2027-02-08", tittel: "Golf inne", start: "2027-02-08T09:00Z" }); await endre(id, { dag: "2027-03-01", tittel: "Golf ute", start: "2027-03-01T09:00Z" });
+  await lagre(id, "weekly", "2027-02-20");
+  assert.deepEqual(await dager("Golf"), ["02-01 Golf", "02-08 Golf inne", "02-15 Golf"]);
+  await lagre(id, "none", null);
+  assert.deepEqual(await dager("Golf"), ["02-01 Golf"]);
+  await som("Turid", "delete from events where id = $1", [id]);
+
+  const to = await nySerie("Golf");
+  await endre(to, { dag: "2027-03-01", tittel: "Golf ute", start: "2027-03-01T09:00Z" });
+  const ny = await endre(to, { dag: "2027-02-15", resten: true, tittel: "Golf sent", start: "2027-02-15T18:00Z", gjenta: "weekly", slutter: "2027-02-25" });
+  assert.deepEqual(await dager("Golf"), ["02-01 Golf", "02-08 Golf", "02-15 Golf sent", "02-22 Golf sent"]);
+  await som("Turid", "delete from events where id in ($1, $2)", [to, ny]);
+});
+
+test("flytting av avlysninger regnes riktig for alle slags serier", async () => {
+  for (const [regel, fra, til, svar] of [["weekly", "2027-02-01", "2027-02-02", 1], ["weekly", "2027-02-01", "2027-01-31", 6], ["weekly", "2027-02-07", "2027-02-01", -6], ["weekly", "2027-02-01", "2027-03-08", 0], ["weekly", "2027-02-01", "2027-02-13", 5],
+    ["biweekly", "2027-02-01", "2027-02-08", 7], ["biweekly", "2027-02-01", "2027-02-15", 0], ["biweekly", "2027-02-01", "2027-02-09", 8], ["biweekly", "2027-02-15", "2027-02-03", 2], ["biweekly", "2027-02-08", "2027-02-02", 8], ["daily", "2027-02-01", "2027-02-05", 0], ["monthly", "2027-01-05", "2027-02-08", 3], ["yearly", "2027-05-17", "2027-05-18", 1]] as const)
+    assert.equal((await db.query<{ n: number }>("select serie_skift($1, $2, $3) n", [regel, fra, til])).rows[0].n, svar, `${regel} ${fra} ${til}`);
+});
+
 test("slettes hele serien, går de endrede gangene også", async () => {
   const id = await nySerie("Judo");
   await endre(id, { dag: "2027-02-08", tittel: "Judo stevne", start: "2027-02-08T09:00Z" });
