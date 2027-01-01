@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { articles } from "@/content/articles";
 
-const BASE = "https://heim-virid.vercel.app";
+import { ADRESSE as BASE } from "@/lib/oppsett";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
