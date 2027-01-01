@@ -54,7 +54,7 @@ Tegningene er laget med en bildegenerator (KI) og gjort om til enfargede SVG-er.
 1. Lag et Supabase-prosjekt i EU og kjør `supabase/ny-database.sql` i SQL-vinduet. Den er laget av migrasjonene med
    `node scripts/lag-ny-database.mjs`, og `tests/database.test.ts` prøver den mot en tom Postgres.
 2. Sett «Site URL» under Authentication i Supabase til appens adresse med `/login` bak. Ellers peker lenken i
-   bekreftelses-e-posten til `localhost`.
+   bekreftelses-e-posten til `localhost`. Legg også appens adresse med `/nytt-passord` under «Redirect URLs».
 3. Kopier `.env.local.example` til `.env.local` og fyll inn adressen og nøklene.
 4. `npm run dev`
 
