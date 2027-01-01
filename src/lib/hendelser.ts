@@ -24,11 +24,14 @@ export async function hentHendelser(supabase: Db, householdId: string, fra: Date
   return forekomster([...(enkle.data ?? []), ...(serier.data ?? [])] as unknown as HendelseRad[], fra, til);
 }
 
+/** Siste dag hendelsen er på. Slutter den ved midnatt, er det dagen før. */
+const sisteDag = (h: Hendelse) => isoDag(new Date(Math.max(Date.parse(h.start_at), Date.parse(h.end_at) - 1)));
+
 /** Hendelsene på én dag. En tur over flere dager vises alle dagene. Heldags først, så etter klokka. */
 export function paaDag(hendelser: Hendelse[], dag: Date): Hendelse[] {
   const d = isoDag(dag);
   return hendelser
-    .filter((h) => isoDag(new Date(h.start_at)) <= d && isoDag(new Date(h.end_at)) >= d)
+    .filter((h) => isoDag(new Date(h.start_at)) <= d && sisteDag(h) >= d)
     .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
 }
 
@@ -37,6 +40,14 @@ type NyHendelse = { title: string; date: string; startTime: string | null; endTi
 export function enTimeEtter(tid: string): string {
   const [h, m] = tid.split(":").map(Number);
   return h >= 23 ? "23:59" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Ny starttid: avtalen varer like lenge som før, men ikke forbi midnatt. */
+export function flyttSlutt(fra: string | null, til: string | null, nyFra: string | null): string | null {
+  if (!nyFra || !fra || !til) return null;
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const slutt = Math.min(min(nyFra) + Math.max(0, min(til) - min(fra)), 23 * 60 + 59);
+  return `${String(Math.floor(slutt / 60)).padStart(2, "0")}:${String(slutt % 60).padStart(2, "0")}`;
 }
 
 export async function lagreHendelse(supabase: Db, householdId: string, n: NyHendelse): Promise<boolean> {

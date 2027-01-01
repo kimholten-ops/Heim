@@ -7,7 +7,7 @@ import { useHousehold } from "@/components/HouseholdContext";
 import { Ark, Feil, FolkValg, Hake, Merke, Valg } from "@/components/ui";
 import { TegnFor } from "@/components/tegn";
 import { isoDag } from "@/lib/dato";
-import { enTimeEtter, lagreHendelse, type Hendelse } from "@/lib/hendelser";
+import { enTimeEtter, flyttSlutt, lagreHendelse, type Hendelse } from "@/lib/hendelser";
 import { parseSmartAddText, type SmartAddCandidate } from "@/lib/smart-add-parse";
 
 const GJENTA = [["none", "Nei"], ["weekly", "Hver uke"], ["biweekly", "Annenhver uke"], ["monthly", "Hver måned"], ["yearly", "Hvert år"]] as const;
@@ -86,8 +86,9 @@ export default function AvtaleSkjema({ dag, hendelse, onLukk, onLagret }: { dag:
                 <input aria-label="Tittel" className="felt font-semibold" value={r.title} onChange={(e) => endre(r.nr, { title: e.target.value })} />
                 <div className="flex gap-2">
                   <input aria-label="Dag" type="date" className="felt !px-2" value={r.date ?? ""} onChange={(e) => endre(r.nr, { date: e.target.value || null, med: !!e.target.value })} />
-                  <input aria-label="Klokkeslett" type="time" className="felt !w-[112px] !px-2" value={r.startTime ?? ""} onChange={(e) => endre(r.nr, { startTime: e.target.value || null })} />
+                  <input aria-label="Klokkeslett" type="time" className="felt !w-[112px] !px-2" value={r.startTime ?? ""} onChange={(e) => endre(r.nr, { startTime: e.target.value || null, endTime: flyttSlutt(r.startTime, r.endTime, e.target.value || null) })} />
                 </div>
+                {r.startTime && r.endTime && <p className="text-blekk-2">til {r.endTime}</p>}
                 {!r.date && <p className="text-blekk-2">Velg en dag for å ta den med.</p>}
               </div>
               <TegnFor tekst={r.title} size={42} className="mt-1" />
