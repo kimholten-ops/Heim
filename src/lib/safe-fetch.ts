@@ -4,21 +4,23 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 const MAX_REDIRECTS = 5;
 
-// Blokkerer private/loopback/link-local IP-er.
+// Adresser vi aldri henter fra: eget nett, egen maskin, testnett og lignende.
+// BlockList leser adressen som tall, så alle skrivemåter av den samme adressen behandles likt.
+const sperret = new net.BlockList();
+for (const [nett, bit] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
+  ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) sperret.addSubnet(nett, bit, "ipv4");
+for (const [nett, bit] of [
+  ["::", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001::", 23], ["2001:db8::", 32], ["2002::", 16],
+  ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
+] as const) sperret.addSubnet(nett, bit, "ipv6");
+
 export function isPrivateIp(ip: string): boolean {
-  const v4 = ip.toLowerCase().startsWith("::ffff:") ? ip.slice(7) : ip;
-  if (v4.includes(".")) {
-    const parts = v4.split(".").map(Number);
-    if (parts[0] === 10) return true;
-    if (parts[0] === 127) return true;
-    if (parts[0] === 0) return true;
-    if (parts[0] === 169 && parts[1] === 254) return true;
-    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-    if (parts[0] === 192 && parts[1] === 168) return true;
-    return false;
-  }
-  const lower = ip.toLowerCase();
-  return lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80");
+  const ren = ip.split("%")[0];
+  const slag = net.isIP(ren);
+  return slag === 0 || sperret.check(ren, slag === 4 ? "ipv4" : "ipv6");   // det vi ikke kan lese, slipper ikke gjennom
 }
 
 // Node sitt lookup-kontraktsformat er tvetydig: når options.all er satt (Happy
