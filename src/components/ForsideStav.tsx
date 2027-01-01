@@ -23,7 +23,7 @@ export default function ForsideStav() {
         <div className="mx-auto grid max-w-[1040px] grid-cols-7">
           {UKE.map((u, i) => (
             <button key={u.dag} type="button" aria-pressed={i === valgt} aria-label={u.dag} onClick={() => setValgt(i)}
-              className={i === valgt ? "relative flex flex-col items-center bg-lys pb-6 pt-4" : "relative flex flex-col items-center pb-6 pt-4"}>
+              className={i === valgt ? "relative flex flex-col items-center naa-topp pb-6 pt-4" : "relative flex flex-col items-center pb-6 pt-4"}>
               <span className="text-[16px] font-semibold sm:text-[20px]">{u.navn}</span>
               <TegnFor tekst={u.ting[0][1]} size={90} className="mt-3 !h-[11vw] !max-h-[90px] !w-[11vw] !max-w-[90px]" />
               <span aria-hidden className="absolute -bottom-px left-1/2 h-[13px] w-[24px] -translate-x-1/2 bg-papir" style={{ clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />

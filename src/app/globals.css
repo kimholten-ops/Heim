@@ -2,30 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Heim: linosnitt i én farge på lyst papir. Primstaven hadde en vinterside og en sommerside,
-   og appen snur seg på de samme datoene (src/lib/sesong.ts). Formen er lik, bare fargen skifter. */
-:root, [data-side="vinter"] {
-  --blekk:    #0f2438;   /* trykkfargen: tekst, tegn og knapper */
-  --blekk-2:  #41596c;   /* tekst nummer to */
-  --papir:    #f4f8fa;
-  --ark:      #ffffff;
-  --felt:     #d9e8f0;
-  --stav:     #a9d6ea;   /* flatene tegnene står på, alltid lyse */
-  --strek:    #9dbccb;
-}
-[data-side="sommer"] {
-  --blekk:    #12331f;
-  --blekk-2:  #4c6250;
-  --papir:    #f4f8ef;
-  --ark:      #ffffff;
-  --felt:     #dcebd0;
-  --stav:     #b5dd9c;
-  --strek:    #a3bf93;
-}
+/* Heim: linosnitt i én mørk farge på fire dempede. Fargene ble valgt 1. januar 2027: champagne, gul, rosa og brun.
+   Primstaven hadde to sider og ble snudd to ganger i året. Appen gjør det samme: rosa og gul bytter plass
+   (src/lib/sesong.ts). Tegnene står alltid mørke på lyst. */
 :root {
-  --lys:      #ffc928;   /* lyset i vinduet: i dag og neste */
-  --hast:     #b3261e;
+  --blekk:    #2e1f18;   /* tekst, tegn og knapper */
+  --blekk-2:  #5c473b;   /* tekst nummer to */
+  --papir:    #fffaf1;   /* en lysere champagne, så tegnene står tydelig */
+  --ark:      #ffffff;   /* felt, meny og ark */
+  --felt:     #f7e6ca;
+  --strek:    #ad9c8e;
+  --plate:    #f7e6ca;   /* middagen */
+  --hast:     #9c1f17;
 }
+:root, [data-side="vinter"] { --stav: #d9bbb0; --lys: #e8d59e; }   /* uka, og det som gjelder nå */
+[data-side="sommer"]        { --stav: #e8d59e; --lys: #d9bbb0; }
 
 @layer base {
   * { box-sizing: border-box; margin: 0; }
@@ -44,6 +35,9 @@
   .felt { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 3px; border: 2px solid var(--strek); background: #fff; outline-offset: 0; }
   .felt::placeholder { color: var(--blekk-2); opacity: 1; }
   .felt:focus { border-color: var(--blekk); outline: none; box-shadow: none; }
+  /* Det som gjelder nå: farge og en mørk kant, så det synes uten fargesyn også */
+  .naa { background: var(--lys); box-shadow: inset 7px 0 0 var(--blekk); }
+  .naa-topp { background: var(--lys); box-shadow: inset 0 5px 0 var(--blekk); }
   /* Kuttet i kanten på staven: ett hakk for hver dag */
   .hakk { -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg); }
 }

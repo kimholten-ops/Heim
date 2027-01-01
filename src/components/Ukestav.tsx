@@ -21,7 +21,7 @@ export default function Ukestav({ mandag, hendelser, valgt, onVelg }: {
         return (
           <button key={iso} type="button" onClick={() => onVelg(dag)} aria-pressed={valgt ? erValgt : undefined}
             aria-label={`${dag.toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long" })}, ${dagens.length === 1 ? "1 avtale" : `${dagens.length} avtaler`}`}
-            className={cn("relative flex flex-col items-center border-t-[5px] px-0.5 pb-5 pt-2", erIdag ? "border-blekk bg-lys" : "border-transparent")}>
+            className={cn("relative flex flex-col items-center px-0.5 pb-5 pt-3.5", erIdag && "naa-topp")}>
             <span className="text-[14px] font-semibold leading-none">{navn}</span>
             <span className={cn("mt-1 text-[21px] font-bold leading-none tabular-nums", erValgt && "underline decoration-[3px] underline-offset-4")}>{dag.getDate()}</span>
             <span className="mt-2.5 flex h-[40px] items-center">

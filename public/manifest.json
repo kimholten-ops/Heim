@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f4f8fa",
-  "theme_color": "#0f2438",
+  "background_color": "#fffaf1",
+  "theme_color": "#2e1f18",
   "icons": [
     {
       "src": "/heim-192.png",

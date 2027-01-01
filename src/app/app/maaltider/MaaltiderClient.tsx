@@ -129,7 +129,7 @@ export default function MaaltiderClient() {
         const iso = isoDag(d), m = middager.find((x) => x.date === iso), navn = rettFor(m), her = iso === idag;
         return (
           <button key={iso} type="button" onClick={() => velgDag(iso)}
-            className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-4 px-5 text-left", her ? "bg-lys py-4" : "border-t-2 border-strek py-2.5", iso < idag && "text-blekk-2")}>
+            className={cn("-mx-5 flex w-[calc(100%+40px)] items-center gap-4 px-5 text-left", her ? "naa py-4" : "border-t-2 border-strek py-2.5", iso < idag && "text-blekk-2")}>
             <span className="w-[74px] flex-shrink-0 font-semibold">{her ? "I dag" : stor(d.toLocaleDateString("nb-NO", { weekday: "long" }))}</span>
             <span className="min-w-0 flex-1">
               {navn ? <span className={cn("block font-bold leading-tight", her ? "text-[24px]" : "text-[19px]")}>{navn}</span> : <span className={her ? "" : "text-blekk-2"}>{gjest ? "Ikke bestemt" : "Velg middag"}</span>}

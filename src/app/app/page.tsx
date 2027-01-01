@@ -91,7 +91,7 @@ export default function IdagSide() {
         )) : <Tomt tegn="kopp">Ingen avtaler i dag.</Tomt>}
       </Del>
 
-      <Link href="/app/maaltider" className="-mx-5 mt-6 flex items-center gap-4 bg-stav px-5 py-4">
+      <Link href="/app/maaltider" className="-mx-5 mt-6 flex items-center gap-4 bg-plate px-5 py-4">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Middag</span>
           <span className="mt-0.5 block text-[25px] font-bold leading-[1.1] tracking-[-0.01em]">{rett ?? "Ikke bestemt"}</span>
