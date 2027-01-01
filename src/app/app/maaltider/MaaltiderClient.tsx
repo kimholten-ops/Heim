@@ -61,7 +61,11 @@ export default function MaaltiderClient() {
     const { error } = dagens ? await supabase.from("meals").update(felt).eq("id", dagens.id) : await supabase.from("meals").insert(felt);
     if (error) { setFeil("Middagen ble ikke lagret. Prøv igjen."); return; }
     const o = oppskrifter.find((x) => x.id === oppskriftId);
-    if (o && dagens?.recipe_id !== o.id) await supabase.from("recipes").update({ times_used: o.times_used + 1 }).eq("id", o.id);
+    if (o && dagens?.recipe_id !== o.id) {
+      const times_used = o.times_used + 1;
+      setOppskrifter((alle) => alle.map((x) => (x.id === o.id ? { ...x, times_used } : x)));
+      await supabase.from("recipes").update({ times_used }).eq("id", o.id);
+    }
     setDag(null); hentUke();
   }
   async function fjernMiddag() { if (dagens) await supabase.from("meals").delete().eq("id", dagens.id); setDag(null); hentUke(); }
