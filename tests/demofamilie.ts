@@ -1,6 +1,5 @@
 // Familien Ugleberg er oppdiktet. Navn, avtaler og oppskrifter er funnet på til testing.
 // Ekte familiedata skal aldri inn i tester, i repoet eller til språkmodeller som prøver ut appen.
-import type { BriefingEvent, BriefingTodo } from "@/lib/daily-briefing";
 import type { Ingredient } from "@/lib/ingredients";
 import type { TodoRotation } from "@/lib/rotations";
 
@@ -18,16 +17,6 @@ export const MEDLEMMER = {
 
 // Testene later som det er mandag 1. februar 2027 kl. 07.15 i Norge.
 export const NAA = new Date("2027-02-01T07:15:00+01:00");
-
-export const HENDELSER: BriefingEvent[] = [
-  { title: "Foreldremøte", start_at: "2027-02-01T17:30:00.000Z", all_day: false },
-  { title: "Tannlege for Sander", start_at: "2027-02-01T08:00:00.000Z", all_day: false },
-];
-
-export const GJOREMAL: BriefingTodo[] = [
-  { title: "Levere bøker på biblioteket", due_date: "2027-02-01" },
-  { title: "Bestille skiundertøy", due_date: "2027-02-01" },
-];
 
 export const ROTASJON: TodoRotation = {
   id: id(31),

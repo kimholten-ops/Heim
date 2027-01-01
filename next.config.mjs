@@ -5,6 +5,7 @@ const withPWA = withPWAInit({
   disable: process.env.NODE_ENV === "development",
   register: true,
   cacheOnFrontEndNav: true,
+  fallbacks: { document: "/offline" },
   // Cacher app-skallet og statiske ressurser slik at appen åpner uansett dekning.
   // Merk: dette gir IKKE offline-skriving som synker – det krever en skrivekø (senere).
 });

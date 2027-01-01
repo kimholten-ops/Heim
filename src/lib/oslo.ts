@@ -29,3 +29,11 @@ export function veggtid(aar: number, maaned: number, dag: number, time = 0, minu
     return sone === OSLO ? new Date(vegg) : veggtid(aar, maaned, dag, time, minutt, sekund);
   }
 }
+
+/** Klokka på veggen i Norge, som en dato der de lokale feltene (getHours og så videre) er de norske. */
+export function tilVegg(t: string | number | Date): Date {
+  const [aar, maaned, dag, time, minutt, sekund] = deler(new Date(t).getTime(), OSLO);
+  return new Date(aar, maaned - 1, dag, time, minutt, sekund);
+}
+/** Motsatt vei: fra de lokale feltene til tidspunktet de står for i Norge. */
+export const fraVegg = (d: Date) => veggtid(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());

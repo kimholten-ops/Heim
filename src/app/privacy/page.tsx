@@ -11,7 +11,7 @@ export default function PrivacyPage() {
           <li>Konto: navn, e-postadresse og passord. Passordet lagres kryptert.</li>
           <li>Det familien skriver inn: avtaler, gjøremål, handlelister, middager, oppskrifter og navn på medlemmene.</li>
           <li>Lenker til kalendere dere henter inn, og hendelsene i dem.</li>
-          <li>Om du slår på varsler: adressen nettleseren din gir oss for å sende dem.</li>
+          <li>Om du slår på varsler: adressen telefonen din gir oss for å sende dem, og hva du vil ha beskjed om. Sendte varsler slettes etter 30 dager.</li>
           <li>Tekniske logger hos dem som drifter tjenesten, med blant annet IP-adresse.</li>
         </ul>
       </Bolk>
@@ -21,6 +21,7 @@ export default function PrivacyPage() {
       </Bolk>
       <Bolk title="Hvor ligger det?">
         <p>Databasen ligger hos Supabase i Frankfurt. Nettsiden kjører hos Vercel. Vi selger ikke opplysninger, viser ikke reklame og sender ikke det dere skriver til noen KI-tjeneste.</p>
+        <p>Varsler går gjennom Apple, Google eller den som har laget nettleseren din. Innholdet er kryptert, så bare telefonen din kan lese det. På låst skjerm vises det slik telefonen er innstilt.</p>
       </Bolk>
       <Bolk title="Barn">
         <p>Barn legges til av en voksen og trenger ikke egen konto. Skriv gjerne bare fornavnet.</p>

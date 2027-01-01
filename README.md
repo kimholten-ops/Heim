@@ -66,4 +66,15 @@ Databasen som er i bruk, er opprettet med `ny-database.sql` 1. januar 2027. Kjø
 Hver endring i databasen er en ny nummerert fil i `supabase/migrations/`. Radnivå-sikkerhet (RLS) gjør at hver
 familie bare ser sitt eget.
 
-Varsler om avtaler sjekkes når noen i familien åpner appen. Det finnes ingen jobb på tjeneren som gjør det uten det.
+## På hjemskjermen, med varsler
+
+Heim er en nettside som kan legges på hjemskjermen. iPhone viser varsler bare når den ligger der (iOS 16.4 eller nyere).
+Android og PC viser dem også fra nettleseren.
+
+- Databasen kaller `/api/varsler/send` hvert femte minutt. Det settes opp én gang med `supabase/tidsplan.sql`, etter at
+  appen er lagt ut. Flytter appen, må adressen i fila byttes og fila kjøres på nytt.
+- `src/lib/varsler.ts` regner ut hva som skal sendes: avtaler en halvtime før, og dagen i dag om morgenen. Alt regnes i
+  norsk tid. Har avtalen et barn uten egen konto, får de voksne beskjed.
+- Nøklene ligger i Supabase Vault og lages av seg selv første gang. Slettes de, må alle slå på varsler på nytt.
+- Oppstartsbildene og varselikonet lages av `scripts/app/lag_bilder.py`.
+- Hver telefon velger selv under Familien. Logger noen ut, slutter telefonen å få varsler.

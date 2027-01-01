@@ -4,11 +4,13 @@ import type { Database } from "@/types/supabase";
 // Service-role-klient — omgår RLS fullstendig. Skal KUN brukes der RLS av
 // design gjør noe uoppnåelig for vanlige klienter:
 //   - ip_rate_limits (0011): tabell uten RLS-policies i det hele tatt.
-//   - push_subscriptions (0013): et abonnement er kun lesbart av eieren selv,
-//     men server-varsling må kunne sende push til ANDRE husstands-medlemmer
-//     (src/lib/push.ts, kalt fra /api/notifications/check).
-// ALDRI bruk denne klienten mot noen annen tabell — RLS er det eneste som
-// holder husholdninger adskilt i resten av appen, og denne klienten omgår den.
+//   - push_subscriptions: et abonnement er kun lesbart av eieren selv.
+//   - /api/varsler/send (0027): tidsplanen har ingen innlogget bruker, men må lese
+//     avtaler, gjøremål og middag for familiene som har slått på varsler. Hver familie
+//     hentes for seg og med egen household_id (src/lib/send-varsler.ts), og svaret
+//     fra ruta er bare to tall.
+// ALDRI bruk denne klienten i noe som svarer en bruker med innhold — RLS er det eneste
+// som holder husholdninger adskilt i resten av appen, og denne klienten omgår den.
 //
 // Krever SUPABASE_SERVICE_ROLE_KEY (server-only, ALDRI NEXT_PUBLIC_) satt i Vercel.
 // Returnerer null hvis nøkkelen mangler — IP-rate-limiting skal da bare skrus av

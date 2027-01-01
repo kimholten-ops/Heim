@@ -13,6 +13,10 @@ create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create publication supabase_realtime;
+create schema vault; create table vault.decrypted_secrets (name text unique, decrypted_secret text);
+create function vault.create_secret(s text, n text default null) returns uuid language sql as $$ insert into vault.decrypted_secrets values (n, s) returning gen_random_uuid() $$;
+create schema net; create table net.sendt (url text, headers jsonb);
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.sendt values (url, headers) returning 1::bigint $$;
 grant usage on schema public, auth to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
@@ -119,4 +123,46 @@ test("den som forlater familien, mister tilgangen", async () => {
   await som("Ragnar", "select leave_household($1)", [hus]);
   assert.equal(await antall("Ragnar", "events"), 0);
   assert.equal(await antall("Turid", "events"), 1);
+});
+
+test("varselnøklene lages én gang og kan bare leses av tjeneren", async () => {
+  const somTjener = (sql: string) => db.transaction(async (t) => { await t.exec("set local role service_role"); return (await t.query<Rad>(sql)).rows; });
+  const [foerst] = await somTjener("select * from varselnokler()");
+  assert.match(String(foerst.utloser), /^[0-9a-f]{64}$/);
+  assert.equal(foerst.privat, null);
+  await somTjener("select lagre_varselnokler('off-1', 'priv-1')");
+  await somTjener("select lagre_varselnokler('off-2', 'priv-2')");
+  assert.deepEqual((await somTjener("select * from varselnokler()"))[0], { utloser: foerst.utloser, offentlig: "off-1", privat: "priv-1" });
+  for (const navn of ["Turid", null]) for (const sql of ["select * from varselnokler()", "select lagre_varselnokler('a','b')", "select heim_hemmelighet('heim_utloser')", "select send_varsler('https://example.com')"]) await nekter(navn, sql);
+  await assert.rejects(somTjener("select heim_hemmelighet('heim_vapid_privat')"));
+});
+
+test("tidsplanen vekker appen bare når noen har slått på varsler, og rydder gamle", async () => {
+  const [m] = await som("Turid", "select id from members where auth_user_id = auth.uid()");
+  await db.query("insert into notifications (household_id, member_id, title, created_at) values ($1, $2, 'gammelt', now() - interval '31 days')", [hus, m.id]);
+  await db.query("select send_varsler('https://heim.example')");
+  assert.equal((await db.query("select * from net.sendt")).rows.length, 0);
+  assert.equal((await db.query("select * from notifications where title = 'gammelt'")).rows.length, 0);
+
+  await som("Turid", "insert into push_subscriptions (endpoint, p256dh, auth_key) values ('https://web.push.apple.com/t', 'p', 'a')");
+  await db.query("select send_varsler('https://heim.example')");
+  const [kall] = (await db.query<{ url: string; headers: Record<string, string> }>("select * from net.sendt")).rows;
+  assert.equal(kall.url, "https://heim.example/api/varsler/send");
+  assert.match(kall.headers.Authorization, /^Bearer [0-9a-f]{64}$/);
+});
+
+test("hver telefon har egne valg, og bare eieren ser og endrer dem", async () => {
+  await som("Turid", "update push_subscriptions set dagen = false where endpoint = 'https://web.push.apple.com/t'");
+  assert.deepEqual(await som("Turid", "select avtaler, dagen from push_subscriptions"), [{ avtaler: true, dagen: false }]);
+  assert.equal(await antall("Ragnar", "push_subscriptions"), 0);
+  await som("Ragnar", "update push_subscriptions set avtaler = false");
+  assert.equal((await som("Turid", "select avtaler from push_subscriptions"))[0].avtaler, true);
+  await nekter("Ragnar", "insert into push_subscriptions (auth_user_id, endpoint, p256dh, auth_key) values ($1, 'https://web.push.apple.com/r', 'p', 'a')", [bruker.Turid]);
+});
+
+test("samme gang varsles én gang, men neste uke er en ny gang", async () => {
+  const [m] = await som("Turid", "select id from members where auth_user_id = auth.uid()");
+  const legg = async (forekomst: string) => (await db.query(`insert into notifications (household_id, member_id, type, title, ref_id, forekomst) values ($1, $2, 'avtale', 'Fotball', $1, $3)
+    on conflict (member_id, type, ref_id, forekomst) do nothing returning id`, [hus, m.id, forekomst])).rows.length;
+  assert.deepEqual([await legg("2027-02-01T17:30:00+01"), await legg("2027-02-01T17:30:00+01"), await legg("2027-02-08T17:30:00+01")], [1, 0, 1]);
 });

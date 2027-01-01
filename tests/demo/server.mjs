@@ -7,8 +7,10 @@
 //   DEMO=tom gir en familie uten innhold, DEMO=gjest logger inn som gjest, DEMO=ny er en bruker uten familie.
 import http from "node:http";
 import { randomUUID } from "node:crypto";
+import webpush from "web-push";
 
 const PORT = 54321;
+const par = webpush.generateVAPIDKeys();   // nye for hver gang, så varsler kan slås på i demoen
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const H = id(1), BRUKER = id(99);
 const [TURID, RAGNAR, PERNILLE, SANDER] = [11, 12, 13, 14].map(id);
@@ -113,7 +115,7 @@ http.createServer(async (req, res) => {
   if (rpc) {
     if (rpc === "add_child") db.members.push({ id: randomUUID(), household_id: H, auth_user_id: null, name: inn.p_name, role: "child", color: inn.p_color, can_login: false, household_role: "medlem", created_at: naa() });
     if (rpc === "rename_member") db.members.find((m) => m.id === inn.p_member_id).name = inn.p_name;
-    return svar(200, { create_invite: "UGLE27", create_calendar_feed: "demo", check_rate_limit: true }[rpc] ?? null);
+    return svar(200, { create_invite: "UGLE27", create_calendar_feed: "demo", check_rate_limit: true, varselnokler: [{ utloser: "demo".repeat(16), offentlig: par.publicKey, privat: par.privateKey }] }[rpc] ?? null);
   }
   const tabell = /^\/rest\/v1\/(\w+)/.exec(u.pathname)?.[1];
   if (!tabell || !db[tabell]) return svar(404, { message: "finnes ikke" });
@@ -126,7 +128,7 @@ http.createServer(async (req, res) => {
     }
     if (u.searchParams.get("limit")) rader = rader.slice(0, Number(u.searchParams.get("limit")));
   } else if (req.method === "POST") {
-    rader = [inn].flat().map((x) => ({ id: randomUUID(), created_at: naa(), ...(tabell === "todos" ? { completed: false, due_date: null, assigned_to: null, rotation_id: null } : {}), ...(tabell === "list_items" ? { done: false } : {}), ...(tabell === "todo_rotations" ? { current_index: 0, active: true } : {}), ...x }));
+    rader = [inn].flat().map((x) => ({ id: randomUUID(), created_at: naa(), ...(tabell === "todos" ? { completed: false, due_date: null, assigned_to: null, rotation_id: null } : {}), ...(tabell === "list_items" ? { done: false } : {}), ...(tabell === "todo_rotations" ? { current_index: 0, active: true } : {}), ...(tabell === "push_subscriptions" ? { avtaler: true, dagen: true } : {}), ...x }));
     if (tabell === "todos" && rader.some((r) => r.rotation_id && db.todos.some((t) => t.rotation_id === r.rotation_id && t.due_date === r.due_date))) return svar(409, { code: "23505", message: "finnes" });
     db[tabell].push(...rader);
   } else if (req.method === "PATCH") { rader = db[tabell].filter(passer); rader.forEach((r) => Object.assign(r, inn));

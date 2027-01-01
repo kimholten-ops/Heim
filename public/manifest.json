@@ -1,7 +1,13 @@
 {
+  "id": "/app",
   "name": "Heim",
   "short_name": "Heim",
   "description": "Familiens avtaler, middager, handleliste og gjøremål",
+  "lang": "nb",
+  "categories": [
+    "lifestyle",
+    "productivity"
+  ],
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
@@ -32,6 +38,36 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Handleliste",
+      "url": "/app/lister"
+    },
+    {
+      "name": "Kalender",
+      "url": "/app/kalender"
+    },
+    {
+      "name": "Gjøremål",
+      "url": "/app/gjoremal"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/oppstart/skjerm-idag.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Dagen i dag"
+    },
+    {
+      "src": "/oppstart/skjerm-handle.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Handlelista"
     }
   ]
 }

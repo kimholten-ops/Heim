@@ -12,7 +12,7 @@ import Avtalerad from "@/components/Avtalerad";
 import HurtigLinje from "@/components/HurtigLinje";
 import NotificationBell from "@/components/NotificationBell";
 import Ukestav from "@/components/Ukestav";
-import { checkEventReminders } from "@/lib/notifications";
+import VarselTips from "@/components/VarselTips";
 import { checkRotations } from "@/lib/rotations";
 import { isoDag, mandag, plussDager, startAvDag, stor } from "@/lib/dato";
 import { hentHendelser, paaDag, type Hendelse } from "@/lib/hendelser";
@@ -55,7 +55,6 @@ export default function IdagSide() {
   useEffect(() => {
     (async () => {
       await hent();
-      checkEventReminders(household.id);
       if (!gjest) { await checkRotations(supabase, household.id); await hent(); }
     })();
   }, [hent, household.id, gjest, supabase]);
@@ -84,6 +83,8 @@ export default function IdagSide() {
       <div className="-mx-5"><Ukestav mandag={man} hendelser={hendelser} onVelg={(d) => router.push(`/app/kalender?dag=${isoDag(d)}`)} /></div>
 
       {!gjest && <div className="mt-4"><HurtigLinje onLagret={hent} /></div>}
+
+      <VarselTips />
 
       <Del tittel="I dag" className="mt-6">
         {laster ? <Laster /> : dagens.length ? dagens.map((h) => (

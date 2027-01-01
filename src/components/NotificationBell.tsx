@@ -5,7 +5,7 @@ import { Bell } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold } from "@/components/HouseholdContext";
 import { Ark, IkonKnapp, Tomt } from "@/components/ui";
-import { getPushSubscriptionState, pushSupported, subscribeToPush } from "@/lib/push-client";
+import Telefonen from "@/components/Telefonen";
 
 type Varsel = { id: string; title: string; body: string | null; read_at: string | null; created_at: string };
 
@@ -14,8 +14,6 @@ export default function NotificationBell() {
   const { myMemberId } = useHousehold();
   const [varsler, setVarsler] = useState<Varsel[]>([]);
   const [apent, setApent] = useState(false);
-  const [push, setPush] = useState<"subscribed" | "unsubscribed" | "unsupported">("unsupported");
-  const [venter, setVenter] = useState(false);
 
   const hent = useCallback(async () => {
     if (!myMemberId) return;
@@ -24,7 +22,6 @@ export default function NotificationBell() {
     setVarsler((data ?? []) as Varsel[]);
   }, [myMemberId, supabase]);
   useEffect(() => { hent(); }, [hent]);
-  useEffect(() => { if (pushSupported()) getPushSubscriptionState().then(setPush); }, []);
 
   async function aapne() {
     setApent(true);
@@ -39,8 +36,11 @@ export default function NotificationBell() {
     <>
       <IkonKnapp navn="Varsler" onClick={aapne} prikk={varsler.some((n) => !n.read_at)}><Bell size={23} strokeWidth={2.2} /></IkonKnapp>
       <Ark apent={apent} onLukk={() => setApent(false)} tittel="Varsler">
-        {push === "unsubscribed" && <button className="knapp mb-4 w-full" disabled={venter} onClick={async () => { setVenter(true); setPush((await subscribeToPush()) ? "subscribed" : "unsubscribed"); setVenter(false); }}>{venter ? "Slår på" : "Varsle meg på denne telefonen"}</button>}
-        {!varsler.length ? <Tomt tegn="rose">Ingen varsler.</Tomt> : varsler.map((n) => (
+        <details className="mb-4 bg-felt px-4" open={!varsler.length}>
+          <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">Varsler på denne telefonen</summary>
+          <div className="pb-3"><Telefonen /></div>
+        </details>
+        {!varsler.length ? <Tomt tegn="rose">Ingen varsler ennå.</Tomt> : varsler.map((n) => (
           <div key={n.id} className="border-t-2 border-strek py-3">
             <p className="font-semibold">{n.title}</p>{n.body && <p>{n.body}</p>}
             <p className="text-[15px] text-blekk-2">{new Date(n.created_at).toLocaleString("nb-NO", { weekday: "long", hour: "2-digit", minute: "2-digit" })}</p>

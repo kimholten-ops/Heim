@@ -1,56 +1,45 @@
-// Server-only: sender web push-varsler via VAPID. Krever
-// VAPID_PRIVATE_KEY og NEXT_PUBLIC_VAPID_PUBLIC_KEY som miljøvariabler.
+import "server-only";
 import webpush from "web-push";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
+import { ADRESSE } from "@/lib/oppsett";
+import { gyldigEndepunkt } from "@/lib/endepunkt";
 
-export type PushPayload = { title: string; body?: string; url?: string };
+type Tjener = SupabaseClient<Database>;
+type Telefon = Database["public"]["Tables"]["push_subscriptions"]["Row"];
+export type PushMelding = { title: string; body?: string; url?: string; tag?: string };
+type Nokler = { utloser: string; offentlig: string; privat: string };
 
-let configured = false;
-function ensureConfigured(): boolean {
-  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const priv = process.env.VAPID_PRIVATE_KEY;
-  if (!pub || !priv) return false;
-  if (!configured) {
-    webpush.setVapidDetails("mailto:support@heim.app", pub, priv);
-    configured = true;
+/**
+ * Nøklene som viser telefonene at varselet kommer fra Heim. De ligger i databasens Vault, ikke i koden og ikke i Vercel.
+ * Nøkkelparet lages første gang det trengs. Byttes det, må alle slå på varsler på nytt.
+ */
+export async function hentNokler(tjener: Tjener): Promise<Nokler | null> {
+  const les = async () => (await tjener.rpc("varselnokler")).data?.[0] ?? null;
+  let n = await les();
+  if (n && !n.privat) {
+    const par = webpush.generateVAPIDKeys();
+    await tjener.rpc("lagre_varselnokler", { p_offentlig: par.publicKey, p_privat: par.privateKey });
+    n = await les();
   }
-  return true;
+  return n?.offentlig && n.privat ? { utloser: n.utloser, offentlig: n.offentlig, privat: n.privat } : null;
 }
 
-// Sender push til alle enheter en gitt bruker (auth_user_id) har abonnert med.
-// Bruker service-role-klienten siden mottakerens abonnement kun er lesbart
-// av dem selv via RLS — avsender (en annen husstands-medlem) har ikke tilgang.
-export async function sendPushToUser(
-  serviceClient: SupabaseClient<Database>,
-  authUserId: string,
-  payload: PushPayload
-): Promise<void> {
-  if (!ensureConfigured()) return;
-
-  const { data: subs } = await serviceClient
-    .from("push_subscriptions")
-    .select("*")
-    .eq("auth_user_id", authUserId);
-  if (!subs || subs.length === 0) return;
-
-  await Promise.all(
-    subs.map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth_key },
-          },
-          JSON.stringify(payload)
-        );
-      } catch (err: unknown) {
-        // 404/410 = abonnementet er utløpt eller nettleseren avregistrerte det.
-        const statusCode = (err as { statusCode?: number })?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
-          await serviceClient.from("push_subscriptions").delete().eq("id", sub.id);
-        }
-      }
-    })
-  );
+/** Sender til én telefon. Er adressen død eller fremmed, slettes den. */
+export async function sendTil(tjener: Tjener, nokler: Nokler, t: Telefon, melding: PushMelding, sekunder = 1800): Promise<"sendt" | "borte" | "feil"> {
+  const fjern = async () => { await tjener.from("push_subscriptions").delete().eq("id", t.id); return "borte" as const; };
+  if (!gyldigEndepunkt(t.endpoint)) return fjern();
+  for (let forsok = 0; forsok < 2; forsok++) {
+    try {
+      await webpush.sendNotification({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth_key } }, JSON.stringify(melding), {
+        vapidDetails: { subject: ADRESSE, publicKey: nokler.offentlig, privateKey: nokler.privat }, TTL: sekunder, urgency: "high", timeout: 10_000,
+      });
+      return "sendt";
+    } catch (e) {
+      const kode = (e as { statusCode?: number })?.statusCode;
+      if (kode === 404 || kode === 410) return fjern();
+      if (kode && kode < 500 && kode !== 429) { console.error("push avvist", kode, new URL(t.endpoint).host); return "feil"; }
+    }
+  }
+  return "feil";
 }

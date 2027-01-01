@@ -8,6 +8,8 @@ import { useHousehold, type Member } from "@/components/HouseholdContext";
 import { Ark, Del, Feil, IkonKnapp, Merke, Stempel, Topp, Valg } from "@/components/ui";
 import CalendarImports from "@/components/CalendarImports";
 import IosCalendarFeed from "@/components/IosCalendarFeed";
+import Telefonen from "@/components/Telefonen";
+import { ryddTelefonen } from "@/lib/push-client";
 import { signOut } from "@/app/app/actions";
 
 export default function FamilieSide() {
@@ -82,6 +84,8 @@ export default function FamilieSide() {
         </div>
       )}
 
+      <div id="telefonen" className="scroll-mt-4"><Del tittel="Varsler på denne telefonen"><Telefonen /></Del></div>
+
       {!gjest && <CalendarImports />}
       {!gjest && <IosCalendarFeed />}
 
@@ -92,7 +96,7 @@ export default function FamilieSide() {
 
       {feil && !ark && !endre && <Feil>{feil}</Feil>}
       <div className="mt-8 flex flex-wrap gap-x-7 border-t-2 border-strek pt-3">
-        <form action={signOut}><button className="min-h-[44px] font-semibold">Logg ut</button></form>
+        <button className="min-h-[44px] font-semibold" disabled={venter} onClick={async () => { setVenter(true); await ryddTelefonen(); await signOut(); }}>Logg ut</button>
         <button className="min-h-[44px] font-semibold text-hast" onClick={forlat}>Forlat familien</button>
       </div>
 

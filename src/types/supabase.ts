@@ -131,15 +131,15 @@ export type Database = {
         Relationships: [];
       };
       notifications: {
-        Row:    { id: string; household_id: string; member_id: string; type: string; title: string; body: string | null; url: string | null; ref_id: string | null; read_at: string | null; created_at: string }
-        Insert: { id?: string; household_id: string; member_id: string; type?: string; title: string; body?: string | null; url?: string | null; ref_id?: string | null; read_at?: string | null; created_at?: string }
-        Update: { id?: string; household_id?: string; member_id?: string; type?: string; title?: string; body?: string | null; url?: string | null; ref_id?: string | null; read_at?: string | null; created_at?: string }
+        Row:    { id: string; household_id: string; member_id: string; type: string; title: string; body: string | null; url: string | null; ref_id: string | null; forekomst: string | null; read_at: string | null; created_at: string }
+        Insert: { id?: string; household_id: string; member_id: string; type?: string; title: string; body?: string | null; url?: string | null; ref_id?: string | null; forekomst?: string | null; read_at?: string | null; created_at?: string }
+        Update: { id?: string; household_id?: string; member_id?: string; type?: string; title?: string; body?: string | null; url?: string | null; ref_id?: string | null; forekomst?: string | null; read_at?: string | null; created_at?: string }
         Relationships: [];
       };
       push_subscriptions: {
-        Row:    { id: string; auth_user_id: string; endpoint: string; p256dh: string; auth_key: string; created_at: string }
-        Insert: { id?: string; auth_user_id?: string; endpoint: string; p256dh: string; auth_key: string; created_at?: string }
-        Update: { id?: string; auth_user_id?: string; endpoint?: string; p256dh?: string; auth_key?: string; created_at?: string }
+        Row:    { id: string; auth_user_id: string; endpoint: string; p256dh: string; auth_key: string; avtaler: boolean; dagen: boolean; created_at: string }
+        Insert: { id?: string; auth_user_id?: string; endpoint: string; p256dh: string; auth_key: string; avtaler?: boolean; dagen?: boolean; created_at?: string }
+        Update: { id?: string; auth_user_id?: string; endpoint?: string; p256dh?: string; auth_key?: string; avtaler?: boolean; dagen?: boolean; created_at?: string }
         Relationships: [];
       };
       exercises: {
@@ -217,6 +217,8 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      varselnokler: { Args: Record<string, never>; Returns: { utloser: string; offentlig: string | null; privat: string | null }[] };
+      lagre_varselnokler: { Args: { p_offentlig: string; p_privat: string }; Returns: undefined };
       create_invite: { Args: { p_ttl_hours?: number; p_role?: "medlem" | "gjest" }; Returns: string };
       join_household: { Args: { p_code: string }; Returns: string };
       set_active_household: { Args: { p_hid: string }; Returns: undefined };

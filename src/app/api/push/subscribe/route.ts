@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { checkRateLimit, checkIpRateLimit, getClientIp } from "@/lib/rate-limit";
+import { gyldigEndepunkt } from "@/lib/endepunkt";
 
 export const runtime = "nodejs";
 
@@ -23,9 +25,13 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Ugyldig forespørsel." }, { status: 400 });
   }
-  if (!endpoint || !p256dh || !authKey) {
+  if (!gyldigEndepunkt(endpoint) || endpoint.length > 1000 || !/^[\w-]{80,100}=*$/.test(p256dh) || !/^[\w-]{20,30}=*$/.test(authKey)) {
     return NextResponse.json({ error: "Mangler abonnementsdata." }, { status: 400 });
   }
+
+  // Har en annen i familien vært logget inn på samme telefon, skal ikke de lenger få varsler her.
+  // Adressen er hemmelig og kjennes bare av telefonen, så den som har den, eier den.
+  await createServiceClient()?.from("push_subscriptions").delete().eq("endpoint", endpoint).neq("auth_user_id", user.id);
 
   const { error } = await supabase
     .from("push_subscriptions")
