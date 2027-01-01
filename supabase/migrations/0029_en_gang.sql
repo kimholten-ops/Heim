@@ -11,16 +11,16 @@ alter table public.events add column if not exists serie_dag date;
 alter table public.events drop constraint if exists events_serie_gang;
 alter table public.events add constraint events_serie_gang unique (serie_id, serie_dag) deferrable;   -- sjekkes når hele setningen er ferdig, så flere kan flyttes samtidig
 
--- Hvor mange dager de avlyste og endrede gangene skal flyttes når serien får en ny dag.
+-- Dagen en avlyst eller endret gang får når serien flyttes fra p_fra til p_til.
 -- En avlyst tirsdag blir en avlyst søndag i den samme uka, også når serien begynner flere uker senere.
-create or replace function public.serie_skift(p_regel text, p_fra date, p_til date)
-returns integer language sql immutable set search_path = '' as $$
+create or replace function public.serie_ny_dag(p_regel text, p_fra date, p_til date, p_dag date)
+returns date language sql immutable set search_path = '' as $$
   select case p_regel
-    when 'weekly' then ukedag
-    when 'biweekly' then ukedag + 7 * abs(((p_til - p_fra - ukedag) / 7) % 2)
-    when 'monthly' then (extract(day from p_til) - extract(day from p_fra))::integer
-    when 'yearly' then case when abs(p_til - p_fra) < 180 then p_til - p_fra else 0 end
-    else 0 end
+    when 'weekly' then p_dag + ukedag
+    when 'biweekly' then p_dag + ukedag + 7 * abs(((p_til - p_fra - ukedag) / 7) % 2)
+    when 'monthly' then p_dag + (extract(day from p_til) - extract(day from p_fra))::integer
+    when 'yearly' then make_date(extract(year from p_dag)::integer, extract(month from p_til)::integer, 1) + extract(day from p_til)::integer - 1
+    else p_dag end
   from (select (extract(isodow from p_til) - extract(isodow from p_fra))::integer as ukedag) u;
 $$;
 
@@ -32,7 +32,7 @@ create or replace function public.lagre_avtale(
 ) returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
   v_id uuid; v_folk uuid[] := coalesce(p_members, '{}'); v_slutter date := case when p_recurrence <> 'none' then p_slutter end;
-  v_dag date := (p_start at time zone 'Europe/Oslo')::date; v_skift integer;
+  v_dag date := (p_start at time zone 'Europe/Oslo')::date; v_regel text; v_foer date;
 begin
   if exists (select 1 from unnest(v_folk) f where not exists (select 1 from public.members m where m.id = f and m.household_id = p_household_id)) then
     raise exception 'En av personene er ikke med i familien';
@@ -42,15 +42,15 @@ begin
     insert into public.events (household_id, title, start_at, end_at, all_day, location, recurrence, slutter)
       values (p_household_id, p_title, p_start, p_end, p_all_day, p_location, p_recurrence, v_slutter) returning id into v_id;
   else
-    select public.serie_skift(recurrence, (start_at at time zone 'Europe/Oslo')::date, v_dag) into v_skift
+    select recurrence, (start_at at time zone 'Europe/Oslo')::date into v_regel, v_foer
       from public.events where id = p_id and household_id = p_household_id for update;
     update public.events set title = p_title, start_at = p_start, end_at = p_end, all_day = p_all_day, location = p_location, recurrence = p_recurrence,
-        slutter = v_slutter, unntak = case when p_recurrence = 'none' then '{}' else array(select d + v_skift from unnest(unntak) d) end
+        slutter = v_slutter, unntak = case when p_recurrence = 'none' then '{}' else array(select public.serie_ny_dag(v_regel, v_foer, v_dag, d) from unnest(unntak) d) end
       where id = p_id and household_id = p_household_id and import_id is null returning id into v_id;
     if v_id is null then raise exception 'Fant ikke avtalen'; end if;
-    -- Endrede ganger følger serien, og blir borte når serien tar slutt før dem.
-    update public.events set serie_dag = serie_dag + v_skift where serie_id = p_id and v_skift <> 0;
-    delete from public.events where serie_id = p_id and serie_dag > case when p_recurrence = 'none' then v_dag else v_slutter end;
+    -- Endrede ganger følger serien, og blir borte når serien tar slutt før dem eller ikke gjentas mer.
+    update public.events set serie_dag = public.serie_ny_dag(v_regel, v_foer, v_dag, serie_dag) where serie_id = p_id and v_foer <> v_dag;
+    delete from public.events where serie_id = p_id and (p_recurrence = 'none' or serie_dag > v_slutter);
     delete from public.event_members where event_id = v_id and member_id <> all (v_folk);
   end if;
   insert into public.event_members (event_id, member_id) select v_id, f from unnest(v_folk) f on conflict do nothing;
@@ -62,7 +62,7 @@ create or replace function public.endre_gang(
   p_id uuid, p_dag date, p_resten boolean, p_title text, p_start timestamptz, p_end timestamptz, p_all_day boolean,
   p_location text, p_members uuid[], p_recurrence text default 'none', p_slutter date default null
 ) returns uuid language plpgsql security invoker set search_path = '' as $$
-declare s public.events; v_ny uuid; v_skift integer;
+declare s public.events; v_ny uuid; v_dag date := (p_start at time zone 'Europe/Oslo')::date;
 begin
   select * into s from public.events where id = p_id and recurrence <> 'none' and import_id is null for update;
   if s.id is null then raise exception 'Fant ikke avtalen'; end if;
@@ -81,9 +81,8 @@ begin
   end if;
   v_ny := public.lagre_avtale(s.household_id, p_title, p_start, p_end, p_all_day, p_location, p_recurrence, p_members, null, p_slutter);
   if p_recurrence <> 'none' then   -- det som alt er avlyst eller endret framover, følger med til den nye serien
-    v_skift := public.serie_skift(s.recurrence, p_dag, (p_start at time zone 'Europe/Oslo')::date);
-    update public.events set unntak = array(select d + v_skift from unnest(s.unntak) d where d >= p_dag) where id = v_ny;
-    update public.events set serie_id = v_ny, serie_dag = serie_dag + v_skift where serie_id = p_id and serie_dag >= p_dag;
+    update public.events set unntak = array(select public.serie_ny_dag(s.recurrence, p_dag, v_dag, d) from unnest(s.unntak) d where d >= p_dag) where id = v_ny;
+    update public.events set serie_id = v_ny, serie_dag = public.serie_ny_dag(s.recurrence, p_dag, v_dag, serie_dag) where serie_id = p_id and serie_dag >= p_dag;
     delete from public.events where serie_id = v_ny and serie_dag > p_slutter;
   end if;
   delete from public.events where serie_id = p_id and serie_dag >= p_dag;

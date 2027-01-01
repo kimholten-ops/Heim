@@ -335,6 +335,7 @@ test("tar serien slutt tidligere, blir endrede ganger etter siste dag borte", as
   await endre(id, { dag: "2027-02-08", tittel: "Golf inne", start: "2027-02-08T09:00Z" }); await endre(id, { dag: "2027-03-01", tittel: "Golf ute", start: "2027-03-01T09:00Z" });
   await lagre(id, "weekly", "2027-02-20");
   assert.deepEqual(await dager("Golf"), ["02-01 Golf", "02-08 Golf inne", "02-15 Golf"]);
+  await endre(id, { dag: "2027-02-01", tittel: "Golf først", start: "2027-02-01T09:00Z" });
   await lagre(id, "none", null);
   assert.deepEqual(await dager("Golf"), ["02-01 Golf"]);
   await som("Turid", "delete from events where id = $1", [id]);
@@ -347,9 +348,12 @@ test("tar serien slutt tidligere, blir endrede ganger etter siste dag borte", as
 });
 
 test("flytting av avlysninger regnes riktig for alle slags serier", async () => {
-  for (const [regel, fra, til, svar] of [["weekly", "2027-02-01", "2027-02-02", 1], ["weekly", "2027-02-01", "2027-01-31", 6], ["weekly", "2027-02-07", "2027-02-01", -6], ["weekly", "2027-02-01", "2027-03-08", 0], ["weekly", "2027-02-01", "2027-02-13", 5],
-    ["biweekly", "2027-02-01", "2027-02-08", 7], ["biweekly", "2027-02-01", "2027-02-15", 0], ["biweekly", "2027-02-01", "2027-02-09", 8], ["biweekly", "2027-02-15", "2027-02-03", 2], ["biweekly", "2027-02-08", "2027-02-02", 8], ["daily", "2027-02-01", "2027-02-05", 0], ["monthly", "2027-01-05", "2027-02-08", 3], ["yearly", "2027-05-17", "2027-05-18", 1]] as const)
-    assert.equal((await db.query<{ n: number }>("select serie_skift($1, $2, $3) n", [regel, fra, til])).rows[0].n, svar, `${regel} ${fra} ${til}`);
+  for (const [regel, fra, til, dag, svar] of [
+    ["weekly", "2027-02-01", "2027-02-02", "2027-02-22", "2027-02-23"], ["weekly", "2027-02-07", "2027-02-01", "2027-02-21", "2027-02-15"], ["weekly", "2027-02-01", "2027-03-08", "2027-02-22", "2027-02-22"], ["weekly", "2027-02-01", "2027-02-13", "2027-02-22", "2027-02-27"],
+    ["biweekly", "2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"], ["biweekly", "2027-02-01", "2027-02-15", "2027-03-01", "2027-03-01"], ["biweekly", "2027-02-15", "2027-02-03", "2027-03-01", "2027-03-03"], ["biweekly", "2027-02-08", "2027-02-02", "2027-02-22", "2027-03-02"],
+    ["daily", "2027-02-01", "2027-02-05", "2027-02-09", "2027-02-09"], ["monthly", "2027-01-05", "2027-02-08", "2027-03-05", "2027-03-08"],
+    ["yearly", "2027-05-17", "2027-05-18", "2029-05-17", "2029-05-18"], ["yearly", "2027-01-15", "2027-08-15", "2028-01-15", "2028-08-15"], ["yearly", "2027-02-28", "2028-02-29", "2029-02-28", "2029-03-01"],
+  ]) assert.equal((await db.query<{ n: string }>("select serie_ny_dag($1, $2, $3, $4)::text n", [regel, fra, til, dag])).rows[0].n, svar, `${regel} ${fra} ${til} ${dag}`);
 });
 
 test("slettes hele serien, går de endrede gangene også", async () => {
