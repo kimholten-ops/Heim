@@ -55,6 +55,7 @@ test("rot i teksten fra nettsiden ryddes", () => {
   assert.deepEqual([r.title, r.servings, r.total_time_minutes, r.body], ["Uglesuppe med brød", 4, 60, "1. Suppe: Kok opp."]);
   assert.deepEqual(r.ingredients.map((i) => [i.amount, i.unit, i.name]), [["2", "dl", "melk"], ["0,5", "ts", "salt"]]);
   assert.deepEqual(mapRecipeNode({ name: "Ramen", recipeIngredient: "egg, frisk koriander, vårløk" }).ingredients.map((i) => i.name), ["egg", "frisk koriander", "vårløk"]);
+  assert.deepEqual(mapRecipeNode({ name: "Røre", recipeIngredient: "2 egg\n0,5 dl melk\r\n" }).ingredients.map((i) => [i.amount, i.name]), [["2", "egg"], ["0,5", "melk"]]);
   assert.equal(renTekst("Bacon &amp; egg &ukjent; &#8211;"), "Bacon & egg &ukjent; –");
 });
 
@@ -65,5 +66,10 @@ test("varighet", () => {
   assert.equal(parseDurationMinutes("ca. 30 minutter (+ hviletid eggene)"), 30);
   assert.equal(parseDurationMinutes("1 1/2 time + avkjøling"), 90);
   assert.equal(parseDurationMinutes("40-60 min"), 60);
+  assert.equal(parseDurationMinutes("Totalt 1 time og 30 minutter"), 90);
+  assert.equal(parseDurationMinutes("Litt over 2 timer"), 120);
+  assert.equal(parseDurationMinutes("1/2 time"), 30);
+  assert.equal(parseDurationMinutes("½ time"), 30);
+  assert.equal(parseDurationMinutes("Tar tid"), null);
   assert.equal(parseDurationMinutes("tre kvarter"), null);
 });

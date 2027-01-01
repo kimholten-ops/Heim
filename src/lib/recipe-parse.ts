@@ -61,8 +61,8 @@ const utenRop = (t: string) => (t.length > 3 && t === t.toUpperCase() && t !== t
 
 /** Tid skrevet for folk: «ca. 45 minutter», «1 1/2 time + hviletid». */
 function tidITekst(t: string): number | null {
-  const time = /(\d+(?:[.,]\d+)?)?\s*(1\/2|½)?\s*(?:timer|time|t)(?![\p{L}])/iu.exec(t), min = /(\d+)\s*min/i.exec(t);
-  const total = (time ? Number((time[1] ?? "0").replace(",", ".")) * 60 + (time[2] ? 30 : 0) : 0) + (min ? Number(min[1]) : 0);
+  const time = /(?:(\d+(?:[.,]\d+)?)\s*(1\/2|½)?|(1\/2|½))\s*(?:timer|time|t)(?![\p{L}])/iu.exec(t.replace(/^(\D*)1\/2/, "$1½")), min = /(\d+)\s*min/i.exec(t);
+  const total = (time ? Number((time[1] ?? "0").replace(",", ".")) * 60 + (time[2] || time[3] ? 30 : 0) : 0) + (min ? Number(min[1]) : 0);
   return total > 0 ? Math.round(total) : null;
 }
 
@@ -129,7 +129,7 @@ export function mapRecipeNode(node: Record<string, unknown>): ImportedRecipe {
   const total_time_minutes = totalTime ?? (cookPrep > 0 ? cookPrep : null);
   // Vanligvis en liste. Noen sider skriver alt i én tekst med komma mellom, uten mengder.
   const raa = node.recipeIngredient;
-  const linjer = Array.isArray(raa) ? raa.filter((i): i is string => typeof i === "string") : typeof raa === "string" ? raa.split(/[,\n]\s+/) : [];
+  const linjer = Array.isArray(raa) ? raa.filter((i): i is string => typeof i === "string") : typeof raa === "string" ? raa.split(/\n|,\s+/) : [];
   const ingredients = linjer.map((i) => lesIngrediens(renTekst(i))).filter((i) => i.name);
   const body = stepsToBody(extractInstructionSteps(node.recipeInstructions));
   return { title, image_url, servings, total_time_minutes, ingredients, body };
