@@ -53,13 +53,17 @@ Tegningene er laget med en bildegenerator (KI) og gjort om til enfargede SVG-er.
 
 1. Lag et Supabase-prosjekt i EU og kjør `supabase/ny-database.sql` i SQL-vinduet. Den er laget av migrasjonene med
    `node scripts/lag-ny-database.mjs`, og `tests/database.test.ts` prøver den mot en tom Postgres.
-2. Sett «Site URL» under Authentication i Supabase til appens adresse med `/login` bak. Ellers peker lenken i
-   bekreftelses-e-posten til `localhost`. Legg også appens adresse med `/nytt-passord` under «Redirect URLs».
+2. Legg appens adresse med `/login` og `/nytt-passord` under «Redirect URLs» (Authentication → URL Configuration).
+   Appen oppgir selv adressen i hver e-post, og Supabase godtar bare dem som står i lista.
 3. Kopier `.env.local.example` til `.env.local` og fyll inn adressen og nøklene.
 4. `npm run dev`
 
 I Vercel setter koblingen mellom Supabase og Vercel nøklene selv. Legg ut på nytt når de er endret, for
 adressen bygges inn i appen.
+
+**Etter hver utlegging** skriver den samme koblingen over «Site URL» og legger `heim-*-kim-heim.vercel.app` i
+«Redirect URLs». Ta bort de linjene igjen. Hvem som helst kan lage en side med et navn som passer, og da kunne en
+lenke for nytt passord havnet hos dem.
 
 Databasen som er i bruk, er opprettet med `ny-database.sql` 1. januar 2027. Kjør bare nye migrasjoner mot den, aldri hele fila.
 

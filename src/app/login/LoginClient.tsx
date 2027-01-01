@@ -38,7 +38,7 @@ export default function LoginClient() {
     setVenter(true); setFeil(null); setBeskjed(null);
     if (glemt) { await sendLenke(); setVenter(false); return; }
     const { data, error } = ny
-      ? await supabase.auth.signUp({ email: epost, password: passord, options: { data: { display_name: navn.trim() } } })
+      ? await supabase.auth.signUp({ email: epost, password: passord, options: { data: { display_name: navn.trim() }, emailRedirectTo: `${location.origin}/login` } })
       : await supabase.auth.signInWithPassword({ email: epost, password: passord });
     setVenter(false);
     if (error) { setFeil(paaNorsk(error.message)); return; }
