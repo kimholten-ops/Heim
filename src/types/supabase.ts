@@ -75,9 +75,9 @@ export type Database = {
         Relationships: []
       }
       events: {
-        Row:    { id: string; household_id: string; title: string; description: string | null; location: string | null; notes: string | null; start_at: string; end_at: string; all_day: boolean; color: string; recurrence: string; import_id: string | null; external_uid: string | null; created_by: string | null; created_at: string }
-        Insert: { id?: string; household_id: string; title: string; description?: string | null; location?: string | null; notes?: string | null; start_at: string; end_at: string; all_day?: boolean; color?: string; recurrence?: string; import_id?: string | null; external_uid?: string | null; created_by?: string | null; created_at?: string }
-        Update: { id?: string; household_id?: string; title?: string; description?: string | null; location?: string | null; notes?: string | null; start_at?: string; end_at?: string; all_day?: boolean; color?: string; recurrence?: string; import_id?: string | null; external_uid?: string | null; created_by?: string | null; created_at?: string }
+        Row:    { id: string; household_id: string; title: string; description: string | null; location: string | null; notes: string | null; start_at: string; end_at: string; all_day: boolean; color: string; recurrence: string; slutter: string | null; unntak: string[]; serie_id: string | null; serie_dag: string | null; import_id: string | null; external_uid: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string; household_id: string; title: string; description?: string | null; location?: string | null; notes?: string | null; start_at: string; end_at: string; all_day?: boolean; color?: string; recurrence?: string; slutter?: string | null; unntak?: string[]; serie_id?: string | null; serie_dag?: string | null; import_id?: string | null; external_uid?: string | null; created_by?: string | null; created_at?: string }
+        Update: { id?: string; household_id?: string; title?: string; description?: string | null; location?: string | null; notes?: string | null; start_at?: string; end_at?: string; all_day?: boolean; color?: string; recurrence?: string; slutter?: string | null; unntak?: string[]; serie_id?: string | null; serie_dag?: string | null; import_id?: string | null; external_uid?: string | null; created_by?: string | null; created_at?: string }
         Relationships: []
       }
       calendar_imports: {
@@ -226,9 +226,12 @@ export type Database = {
       leave_household: { Args: { p_hid: string }; Returns: string | null };
       create_household: { Args: { p_name: string }; Returns: string };
       create_calendar_feed: { Args: { p_label?: string }; Returns: string };
-      get_feed_events: { Args: { p_token: string }; Returns: { event_id: string; title: string; location: string | null; notes: string | null; start_at: string; end_at: string; all_day: boolean; recurrence: string }[] };
+      get_feed_events: { Args: { p_token: string }; Returns: { event_id: string; title: string; location: string | null; notes: string | null; start_at: string; end_at: string; all_day: boolean; recurrence: string; slutter: string | null; unntak: string[] }[] };
       generate_meal_shopping_list_heim: { Args: { p_week_start: string }; Returns: string };
-      lagre_avtale: { Args: { p_household_id: string; p_title: string; p_start: string; p_end: string; p_all_day: boolean; p_location: string | null; p_recurrence: string; p_members: string[]; p_id?: string }; Returns: string };
+      lagre_avtale: { Args: { p_household_id: string; p_title: string; p_start: string; p_end: string; p_all_day: boolean; p_location: string | null; p_recurrence: string; p_members: string[]; p_id?: string; p_slutter?: string }; Returns: string };
+      endre_gang: { Args: { p_id: string; p_dag: string; p_resten: boolean; p_title: string; p_start: string; p_end: string; p_all_day: boolean; p_location: string | null; p_members: string[]; p_recurrence?: string; p_slutter?: string }; Returns: string };
+      avlys_gang: { Args: { p_id: string; p_dag: string; p_resten: boolean }; Returns: undefined };
+      angre_avlysning: { Args: { p_id: string; p_dag: string }; Returns: undefined };
       rename_member: { Args: { p_member_id: string; p_name: string }; Returns: undefined };
       check_rate_limit: { Args: { p_endpoint: string; p_max: number; p_window_minutes: number }; Returns: boolean };
       my_member_ids: { Args: Record<string, never>; Returns: string };

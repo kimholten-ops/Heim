@@ -41,6 +41,14 @@ for (const sone of ["Europe/Oslo", "UTC", "America/New_York"]) {
     assert.notEqual(foer[0].forekomst, etter[0].forekomst);
   });
 
+  ogsaa("det varsles ikke om en gang som er avlyst, eller etter siste dag", () => {
+    const f = familie([avtale("Fotball", "2027-03-22T17:30:00+01:00", "2027-03-22T18:45:00+01:00", ["ragnar"], { recurrence: "weekly", unntak: ["2027-03-29"], slutter: "2027-04-05" })]);
+    for (const [dag, antall] of [["2027-03-29", 0], ["2027-04-05", 1], ["2027-04-12", 0]] as const) {
+      assert.equal(lagVarsler(f, new Date(`${dag}T17:05:00+02:00`)).length, antall, dag);
+      assert.equal(lagVarsler(f, new Date(`${dag}T07:05:00+02:00`)).some((v) => v.body.includes("Fotball")), antall === 1, `${dag} om morgenen`);
+    }
+  });
+
   ogsaa("morgenmeldingen kommer kl. 7 på hverdager og kl. 9 i helgen", () => {
     const f = familie([
       avtale("Svømming", "2027-02-01T08:45:00+01:00", "2027-02-01T10:15:00+01:00", ["pernille"]),

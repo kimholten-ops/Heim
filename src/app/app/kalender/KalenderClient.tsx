@@ -2,23 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarSearch, ChevronLeft, ChevronRight, MapPin, Plus, Repeat, Rss } from "lucide-react";
+import { CalendarSearch, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useHousehold, type Member } from "@/components/HouseholdContext";
-import { Feil, IkkeHentet, Ark, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
-import { TegnFor } from "@/components/tegn";
+import { IkkeHentet, IkonKnapp, Laster, Stempel, Topp } from "@/components/ui";
 import Avtalerad from "@/components/Avtalerad";
+import AvtaleArk, { langDag } from "./AvtaleArk";
 import AvtaleSkjema from "./AvtaleSkjema";
 import Agenda, { type AgendaStyring } from "./Agenda";
 import Maaned from "./Maaned";
-import { dagsnavn, fraIso, isoDag, klokke, mandag, plussDager, startAvDag, stor, ukenummer } from "@/lib/dato";
-import { provHendelser, type Hendelse } from "@/lib/hendelser";
+import { dagsnavn, fraIso, isoDag, mandag, plussDager, startAvDag, stor, ukenummer } from "@/lib/dato";
+import { provHendelser, type Hendelse, type Omfang } from "@/lib/hendelser";
 import { perDag } from "@/lib/kalender";
 import { useFerskt } from "@/lib/ferskt";
 import { fornavn } from "@/lib/folk";
 import { cn } from "@/lib/utils";
 
-export const GJENTAS: Record<string, string> = { daily: "hver dag", weekly: "hver uke", biweekly: "annenhver uke", monthly: "hver måned", yearly: "hvert år" };
 type Visning = "agenda" | "maaned";
 const HUSK = "heim-kalender";
 
@@ -51,7 +50,7 @@ export default function KalenderClient() {
   const [hvem, setHvem] = useState<string[]>([]);
   const [versjon, setVersjon] = useState(0);
   const [maaned, setMaaned] = useState<{ fraMs: number; hendelser: Hendelse[] | null; feil: boolean } | null>(null);
-  const [skjema, setSkjema] = useState<{ dag: string; hendelse: Hendelse | null } | null>(null);
+  const [skjema, setSkjema] = useState<{ dag: string; hendelse: Hendelse | null; omfang?: Omfang } | null>(null);
   const [vis, setVis] = useState<Hendelse | null>(null);
   const agenda = useRef<AgendaStyring>(null);
 
@@ -67,7 +66,6 @@ export default function KalenderClient() {
   const idag = isoDag(new Date());
   const igjen = useCallback(() => setVersjon((n) => n + 1), []);
   useFerskt(igjen);
-  const [feil, setFeil] = useState<string | null>(null);
 
   // Måneden: bare ukene som trengs
   const forste = new Date(dag.getFullYear(), dag.getMonth(), 1), fra = mandag(forste), fraMs = fra.getTime();
@@ -87,11 +85,16 @@ export default function KalenderClient() {
   const bla = (n: number) => { const d = new Date(dag.getFullYear(), dag.getMonth() + n, 1); setDag(isoDag(d).slice(0, 7) === idag.slice(0, 7) ? startAvDag(new Date()) : d); };
   const dagens = fordelt.get(isoDag(dag)) ?? [];
 
-  async function slett(h: Hendelse) {
-    if (!confirm(h.recurrence === "none" ? `Slette «${h.title}»?` : `Slette «${h.title}»? Den gjentas ${GJENTAS[h.recurrence]}, og alle gangene blir borte.`)) return;
-    const { error } = await supabase.from("events").delete().eq("id", h.id);
-    if (error) { setFeil("Avtalen ble ikke slettet. Sjekk nettet og prøv igjen."); return; }
-    setVis(null); igjen();
+  // Like etter en avlysning kan den angres. Senere står den avlyste gangen inne på avtalen.
+  const [avlyst, setAvlyst] = useState<{ id: string; dag: string; tittel: string; feil?: boolean } | null>(null);
+  useEffect(() => {
+    if (!avlyst) return;
+    const t = setTimeout(() => setAvlyst(null), 12_000);
+    return () => clearTimeout(t);
+  }, [avlyst]);
+  async function angre() {
+    const { error } = await supabase.rpc("angre_avlysning", { p_id: avlyst!.id, p_dag: avlyst!.dag });
+    if (error) setAvlyst({ ...avlyst!, feil: true }); else { setAvlyst(null); igjen(); }
   }
 
   const vist = visning === "agenda" ? fraIso(topp) : dag;
@@ -132,41 +135,25 @@ export default function KalenderClient() {
           </section>
         </>}
 
-      <div className="pointer-events-none fixed inset-x-0 z-20 mx-auto flex max-w-[460px] items-end justify-end gap-2 px-4" style={{ bottom: "calc(92px + env(safe-area-inset-bottom, 0px))" }}>
+      <div className="pointer-events-none fixed inset-x-0 z-20 mx-auto flex max-w-[460px] flex-wrap items-end justify-end gap-2 px-4" style={{ bottom: "calc(92px + env(safe-area-inset-bottom, 0px))" }}>
+        <div role="status" className="w-full">
+          {avlyst && (
+            <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-kant bg-blekk py-1 pl-4 pr-2 text-white">
+              <span className="py-2 leading-snug">{avlyst.feil ? "Den ble ikke satt opp igjen. Prøv igjen." : `${avlyst.tittel} er avlyst ${langDag(avlyst.dag)}.`}</span>
+              <button type="button" onClick={angre} className="min-h-[44px] flex-shrink-0 px-2 font-semibold underline underline-offset-4">Angre</button>
+            </div>
+          )}
+        </div>
         {borte && <button type="button" onClick={tilIdag} className="knapp pointer-events-auto !min-h-[56px] border-2 border-blekk !bg-ark !text-blekk">I dag</button>}
         {!gjest && <button type="button" aria-label="Ny avtale" title="Ny avtale" onClick={() => setSkjema({ dag: visning === "agenda" ? topp : isoDag(dag), hendelse: null })} className="knapp pointer-events-auto !min-h-[56px] w-[56px] !px-0"><Plus size={28} strokeWidth={2.8} /></button>}
       </div>
 
-      <Ark apent={!!vis} onLukk={() => { setVis(null); setFeil(null); }} tittel={vis?.title ?? ""}>
-        {vis && (
-          <>
-            <div className="flex items-start gap-4">
-              <TegnFor tekst={vis.title} size={96} />
-              <div className="space-y-1.5 pt-1 text-[17px]">
-                <p className="font-semibold">{stor(new Date(vis.start_at).toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long" }))}</p>
-                <p>{vis.all_day ? "Hele dagen" : `${klokke(vis.start_at)} til ${klokke(vis.end_at)}`}</p>
-                {vis.location && <p className="flex items-center gap-1.5"><MapPin size={17} />{vis.location}</p>}
-                {GJENTAS[vis.recurrence] && <p className="flex items-center gap-1.5"><Repeat size={17} />Gjentas {GJENTAS[vis.recurrence]}</p>}
-                {vis.import_id && <p className="flex items-center gap-1.5"><Rss size={17} />Hentet fra en annen kalender</p>}
-              </div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {members.filter((m) => vis.event_members.some((x) => x.member_id === m.id)).map((m) => (
-                <span key={m.id} className="inline-flex items-center gap-2 font-semibold"><Stempel person={m} size={30} />{fornavn(m.name)}</span>
-              ))}
-            </div>
-            {feil && <Feil>{feil}</Feil>}
-            {vis.import_id ? <p className="mt-5 text-blekk-2">Endre eller slett den i kalenderen den kommer fra.</p> : !gjest && (
-              <div className="mt-6 flex gap-2">
-                <button className="knapp flex-1" onClick={() => { setSkjema({ dag: isoDag(new Date(vis.serie_start)), hendelse: vis }); setVis(null); }}>Endre</button>
-                <button className="knapp knapp-lett flex-1" onClick={() => slett(vis)}>Slett</button>
-              </div>
-            )}
-          </>
-        )}
-      </Ark>
+      {vis && <AvtaleArk key={vis.id + vis.start_at} h={vis} gjest={gjest} onLukk={() => setVis(null)}
+        onEndre={(omfang) => { setSkjema({ dag: isoDag(new Date(omfang === "alle" ? vis.serie_start : vis.start_at)), hendelse: vis, omfang }); setVis(null); }}
+        onAvlyst={(d) => { setAvlyst({ id: vis.id, dag: d, tittel: vis.title }); setVis(null); igjen(); }}
+        onEndret={() => { setVis(null); igjen(); }} />}
 
-      {skjema && <AvtaleSkjema dag={skjema.dag} hendelse={skjema.hendelse} onLukk={() => setSkjema(null)} onLagret={() => { setSkjema(null); igjen(); }} />}
+      {skjema && <AvtaleSkjema dag={skjema.dag} hendelse={skjema.hendelse} omfang={skjema.omfang} onLukk={() => setSkjema(null)} onLagret={() => { setSkjema(null); igjen(); }} />}
     </div>
   );
 }

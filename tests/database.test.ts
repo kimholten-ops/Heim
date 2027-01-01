@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { forekomster, norskDagAv, type KanGjentas } from "@/lib/gjentakelse";
 
 // Det Supabase har fra før i et nytt prosjekt
 const SUPABASE = `
@@ -258,4 +259,93 @@ test("en hel familie kan slettes", async () => {
   assert.equal(Number((await db.query<{ n: number }>("select count(*) n from endringer where household_id = $1", [h])).rows[0].n), 0);
 });
 
-test("0028 kan kjøres en gang til", async () => { await db.exec(readFileSync("supabase/migrations/0028_kalenderfeil.sql", "utf8")); });
+// ---------- 0029 ----------
+type Gang = { dag: string; resten?: boolean; tittel: string; start: string; gjenta?: string; slutter?: string; folk?: string[] };
+const endre = async (id: unknown, g: Gang, navn = "Turid") => (await som(navn, "select endre_gang($1, $2, $3, $4, $5::timestamptz, $5::timestamptz + interval '1 hour', false, 'Hallen', $6, $7, $8) id",
+  [id, g.dag, g.resten ?? false, g.tittel, g.start, g.folk ?? [], g.gjenta ?? "none", g.slutter ?? null]))[0].id;
+const avlys = (id: unknown, dag: string, resten = false, navn = "Turid") => som(navn, "select avlys_gang($1, $2, $3)", [id, dag, resten]);
+const nySerie = async (tittel: string) => (await som("Turid", "select lagre_avtale($1, $2, '2027-02-01T16:00Z', '2027-02-01T17:00Z', false, 'Hallen', 'weekly', $3) id", [hus, tittel, [await medlem("Pernille")]]))[0].id;
+const rad = async (id: unknown) => (await som("Turid", "select title, slutter::text, unntak::text[], serie_id, serie_dag::text, recurrence from events where id = $1", [id]))[0];
+/** Dagene familien ser, regnet ut med den samme koden som i appen. */
+async function dager(tittel: string): Promise<string[]> {
+  const rader = await som("Turid", "select title, start_at, end_at, recurrence, slutter::text, unntak::text[] from events where title like $1", [`${tittel}%`]);
+  return forekomster(rader.map((r) => ({ ...r, start_at: (r.start_at as Date).toISOString(), end_at: (r.end_at as Date).toISOString() })) as unknown as (KanGjentas & { title: string })[], new Date("2027-01-31T00:00Z"), new Date("2027-03-16T00:00Z"))
+    .map((f) => `${norskDagAv(f.start_at).slice(5)} ${f.title}`);
+}
+
+test("én gang kan avlyses og settes opp igjen", async () => {
+  const id = await nySerie("Sang");
+  await avlys(id, "2027-02-15"); await avlys(id, "2027-02-15", false, "Ragnar");
+  assert.deepEqual((await rad(id)).unntak, ["2027-02-15"], "to trykk gir én avlysning");
+  assert.deepEqual(await dager("Sang"), ["02-01 Sang", "02-08 Sang", "02-22 Sang", "03-01 Sang", "03-08 Sang", "03-15 Sang"]);
+  await som("Ragnar", "select angre_avlysning($1, '2027-02-15')", [id]);
+  assert.equal((await dager("Sang")).length, 7);
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("én gang kan flyttes uten at resten endres", async () => {
+  const id = await nySerie("Dans"), ragnar = await medlem("Ragnar");
+  const ny = await endre(id, { dag: "2027-02-08", tittel: "Dans i ny sal", start: "2027-02-09T18:00Z", folk: [ragnar] });
+  assert.deepEqual((await dager("Dans")).slice(0, 4), ["02-01 Dans", "02-09 Dans i ny sal", "02-15 Dans", "02-22 Dans"]);
+  assert.deepEqual({ ...(await rad(ny)), unntak: 0 }, { title: "Dans i ny sal", slutter: null, unntak: 0, serie_id: id, serie_dag: "2027-02-08", recurrence: "none" });
+  assert.deepEqual((await som("Turid", "select member_id from event_members where event_id = $1", [ny])).map((r) => r.member_id), [ragnar]);
+  await assert.rejects(endre(id, { dag: "2027-02-08", tittel: "Dans igjen", start: "2027-02-10T18:00Z" }, "Ragnar"), /alt endret/);
+  await assert.rejects(som("Turid", "select angre_avlysning($1, '2027-02-08')", [id]), /avlyste gangen/, "en endret gang skal ikke stå to ganger");
+  await som("Turid", "delete from events where id = $1", [ny]);   // da er gangen avlyst, og kan settes opp igjen
+  await som("Turid", "select angre_avlysning($1, '2027-02-08')", [id]);
+  assert.equal((await dager("Dans"))[1], "02-08 Dans");
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("denne og alle senere: serien deles, og det som er avlyst og endret, følger med", async () => {
+  const id = await nySerie("Turn");
+  await avlys(id, "2027-02-08"); await avlys(id, "2027-03-01");
+  const flyttet = await endre(id, { dag: "2027-03-08", tittel: "Turn flyttet", start: "2027-03-10T16:00Z" });
+  const ny = await endre(id, { dag: "2027-02-22", resten: true, tittel: "Turn kl. 18", start: "2027-02-22T17:00Z", gjenta: "weekly", slutter: "2027-03-15" });
+  assert.deepEqual(await dager("Turn"), ["02-01 Turn", "02-15 Turn", "02-22 Turn kl. 18", "03-10 Turn flyttet", "03-15 Turn kl. 18"]);
+  assert.deepEqual([(await rad(id)).slutter, (await rad(ny)).slutter, (await rad(flyttet)).serie_id], ["2027-02-21", "2027-03-15", ny]);
+
+  await avlys(ny, "2027-03-08", true);
+  assert.deepEqual(await dager("Turn"), ["02-01 Turn", "02-15 Turn", "02-22 Turn kl. 18"], "den flyttede gangen blir også borte");
+  await avlys(ny, "2027-02-22", true);
+  assert.deepEqual(await dager("Turn"), ["02-01 Turn", "02-15 Turn"], "fra første gang er det samme som alle");
+  const sammeSerie = await endre(id, { dag: "2027-02-01", resten: true, tittel: "Turn ute", start: "2027-02-01T16:00Z", gjenta: "weekly", slutter: "2027-02-21" });
+  assert.equal(sammeSerie, id);
+  assert.deepEqual(await dager("Turn"), ["02-01 Turn ute", "02-15 Turn ute"]);
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("slettes hele serien, går de endrede gangene også", async () => {
+  const id = await nySerie("Judo");
+  await endre(id, { dag: "2027-02-08", tittel: "Judo stevne", start: "2027-02-08T09:00Z" });
+  await som("Turid", "delete from events where id = $1", [id]);
+  assert.deepEqual(await dager("Judo"), []);
+});
+
+test("går noe galt midt i, er serien som før, og andre familier slipper ikke til", async () => {
+  const id = await nySerie("Kor"), foer = await rad(id);
+  await nekter("Turid", "select endre_gang($1, '2027-02-08', false, 'Kor', now(), now(), false, null, array[gen_random_uuid()])", [id]);
+  await nekter("Turid", "select endre_gang($1, '2027-02-08', true, 'Kor', '2027-02-08T16:00Z', '2027-02-08T17:00Z', false, null, '{}', 'weekly', '2027-02-01')", [id]);
+  for (const navn of ["Fremmed", null]) {
+    await nekter(navn, "select avlys_gang($1, '2027-02-08', false)", [id]);
+    await nekter(navn, "select avlys_gang($1, '2027-02-01', true)", [id]);
+    await nekter(navn, "select angre_avlysning($1, '2027-02-08')", [id]);
+    await nekter(navn, "select endre_gang($1, '2027-02-08', false, 'Snik', now(), now(), false, null, '{}')", [id]);
+  }
+  assert.deepEqual(await rad(id), foer);
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("telefonens kalender får vite om siste dag og avlyste ganger", async () => {
+  const token = String((await som("Turid", "select create_calendar_feed('Heim-kalender') t"))[0].t), id = await nySerie("Speider");
+  await avlys(id, "2027-02-08");
+  const [r] = await som(null, "select slutter, unntak::text[] from get_feed_events($1) where title = 'Speider'", [token]);
+  assert.deepEqual(r, { slutter: null, unntak: ["2027-02-08"] });
+  assert.equal((await som(null, "select 1 from get_feed_events('feil')")).length, 0);
+  await som("Turid", "delete from events where id = $1", [id]);
+});
+
+test("0028 og 0029 kan kjøres en gang til", async () => {
+  for (const f of ["0028_kalenderfeil", "0029_en_gang"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  const id = await nySerie("Etterpå"); assert.ok(id);
+});

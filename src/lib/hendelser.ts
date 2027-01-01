@@ -1,17 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
-import { forekomster, type Forekomst } from "@/lib/gjentakelse";
+import { forekomster, norskDagAv, type Forekomst } from "@/lib/gjentakelse";
 import { isoDag } from "@/lib/dato";
 
 type Db = SupabaseClient<Database>;
 export type HendelseRad = {
   id: string; title: string; start_at: string; end_at: string; all_day: boolean;
   location: string | null; recurrence: string; import_id: string | null;
+  slutter: string | null; unntak: string[]; serie_id: string | null;
   event_members: { member_id: string }[];
 };
 export type Hendelse = Forekomst<HendelseRad>;
 
-const FELT = "id,title,start_at,end_at,all_day,location,recurrence,import_id,event_members(member_id)";
+const FELT = "id,title,start_at,end_at,all_day,location,recurrence,import_id,slutter,unntak,serie_id,event_members(member_id)";
 
 const SIDE = 1000;   // Supabase gir høyst så mange rader om gangen
 
@@ -62,15 +63,34 @@ export function flyttSlutt(fra: string | null, til: string | null, nyFra: string
   return `${String(Math.floor(slutt / 60)).padStart(2, "0")}:${String(slutt % 60).padStart(2, "0")}`;
 }
 
-type Avtale = { id?: string; title: string; start: Date; slutt: Date; heldag: boolean; sted: string | null; gjenta: string; folk: string[] };
+/** Hva en endring i en fast avtale skal gjelde for. */
+export type Omfang = "denne" | "resten" | "alle";
+type Avtale = { id?: string; title: string; start: Date; slutt: Date; heldag: boolean; sted: string | null; gjenta: string; slutter?: string | null; folk: string[] };
 
 /** Lagrer avtalen og hvem den gjelder i ett. Går noe galt, er ingenting lagret. */
 export async function lagreAvtale(supabase: Db, householdId: string, a: Avtale): Promise<boolean> {
   const { data, error } = await supabase.rpc("lagre_avtale", {
     p_household_id: householdId, p_title: a.title, p_start: a.start.toISOString(), p_end: a.slutt.toISOString(), p_all_day: a.heldag,
-    p_location: a.sted, p_recurrence: a.gjenta, p_members: a.folk, ...(a.id ? { p_id: a.id } : {}),
+    p_location: a.sted, p_recurrence: a.gjenta, p_members: a.folk, ...(a.id ? { p_id: a.id } : {}), ...(a.slutter ? { p_slutter: a.slutter } : {}),
   });
   return !error && Boolean(data);
+}
+
+/** Endrer bare den ene gangen, eller alle fra og med den. dag er dagen gangen egentlig skulle vært. */
+export async function endreGang(supabase: Db, serieId: string, dag: string, omfang: "denne" | "resten", a: Avtale): Promise<boolean> {
+  const { data, error } = await supabase.rpc("endre_gang", {
+    p_id: serieId, p_dag: dag, p_resten: omfang === "resten", p_title: a.title, p_start: a.start.toISOString(), p_end: a.slutt.toISOString(),
+    p_all_day: a.heldag, p_location: a.sted, p_members: a.folk, p_recurrence: a.gjenta, ...(a.slutter ? { p_slutter: a.slutter } : {}),
+  });
+  return !error && Boolean(data);
+}
+
+/** Sletter en avtale. I en fast avtale kan det gjelde én gang, alle fra og med den, eller alle. */
+export async function slettAvtale(supabase: Db, h: Hendelse, omfang: Omfang): Promise<boolean> {
+  const { error } = omfang === "alle"
+    ? await supabase.from("events").delete().eq("id", h.id)
+    : await supabase.rpc("avlys_gang", { p_id: h.id, p_dag: norskDagAv(h.start_at), p_resten: omfang === "resten" });
+  return !error;
 }
 
 export function lagreHendelse(supabase: Db, householdId: string, n: NyHendelse): Promise<boolean> {
