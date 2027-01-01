@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Plus, X, ChevronLeft, ChevronRight, ShoppingCart, BookOpen, Link as LinkIcon, Wand2, Clock, Users, Search, Sparkles } from "lucide-react";
 import { Card, SectionLabel, EmptyState } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { ingredientLines, mergeIngredients, type Ingredient } from "@/lib/ingredients";
 
 type Recipe = {
   id: string; title: string; body: string | null; url: string | null;
@@ -17,7 +18,6 @@ type Meal = {
   id: string; date: string; title: string | null; cook_id: string | null;
   notes: string | null; recipe_id: string | null;
 };
-type Ingredient = { name: string; amount?: string; unit?: string };
 type UkesmenyDag = {
   date: string; recipe_id: string | null; fritekst: string | null; begrunnelse: string | null;
   ingredienser: Ingredient[] | null; fremgangsmate: string | null;
@@ -172,48 +172,6 @@ export default function MaaltiderClient({
     await supabase.from("meals").delete().eq("id", editMeal.id);
     setEditDay(null);
     await fetchMeals();
-  }
-
-  function ingredientLines(ings: Ingredient[]): string[] {
-    return (ings ?? [])
-      .filter(i => i.name?.trim())
-      .map(i => [i.amount, i.unit, i.name].filter(Boolean).join(" ").trim());
-  }
-
-  function parseAmountNumber(raw?: string): number | null {
-    if (!raw) return null;
-    const m = raw.replace(",", ".").match(/-?\d+(\.\d+)?/);
-    return m ? parseFloat(m[0]) : null;
-  }
-
-  function formatAmountNumber(n: number): string {
-    return String(Math.round(n * 100) / 100).replace(".", ",");
-  }
-
-  // Slår sammen samme ingrediens (navn+enhet) på tvers av flere retter til én
-  // linje — uten dette dukket f.eks. "tomat" opp flere ganger på handlelisten
-  // når to middager i uken begge brukte den.
-  function mergeIngredients(items: Ingredient[]): Ingredient[] {
-    const order: string[] = [];
-    const byKey = new Map<string, { name: string; unit?: string; sum: number | null; rawAmounts: string[] }>();
-    for (const ing of items) {
-      if (!ing.name?.trim()) continue;
-      const key = `${ing.name.trim().toLowerCase()}|${(ing.unit ?? "").trim().toLowerCase()}`;
-      const amt = parseAmountNumber(ing.amount);
-      const entry = byKey.get(key);
-      if (!entry) {
-        byKey.set(key, { name: ing.name.trim(), unit: ing.unit, sum: amt, rawAmounts: ing.amount ? [ing.amount] : [] });
-        order.push(key);
-      } else {
-        entry.sum = entry.sum !== null && amt !== null ? entry.sum + amt : null;
-        if (ing.amount) entry.rawAmounts.push(ing.amount);
-      }
-    }
-    return order.map(key => {
-      const e = byKey.get(key)!;
-      const amount = e.sum !== null ? formatAmountNumber(e.sum) : (e.rawAmounts.length ? e.rawAmounts.join(" + ") : undefined);
-      return { name: e.name, unit: e.unit, amount };
-    });
   }
 
   async function openAddToList(items: Ingredient[], label: string) {

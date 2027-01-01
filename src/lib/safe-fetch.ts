@@ -5,7 +5,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 const MAX_REDIRECTS = 5;
 
 // Blokkerer private/loopback/link-local IP-er.
-function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string): boolean {
   const v4 = ip.toLowerCase().startsWith("::ffff:") ? ip.slice(7) : ip;
   if (v4.includes(".")) {
     const parts = v4.split(".").map(Number);
