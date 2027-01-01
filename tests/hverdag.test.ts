@@ -46,3 +46,16 @@ test("gjøremål deles etter frist", () => {
 test("staven snus 14. april og 14. oktober", () => {
   assert.deepEqual(["2027-04-13", "2027-04-14", "2027-10-13", "2027-10-14", "2027-01-01"].map((x) => side(d(`${x}T12:00:00`))), ["vinter", "sommer", "sommer", "vinter", "vinter"]);
 });
+
+test("en gammel serie vises fortsatt, på de samme dagene som før", () => {
+  for (const [regel, forste, dag] of [
+    ["daily", "2015-01-01", "2027-02-03"], ["weekly", "2015-01-07", "2027-02-03"], ["biweekly", "2026-01-07", "2027-02-03"],
+    ["monthly", "1999-05-03", "2027-02-03"], ["yearly", "1950-02-03", "2027-02-03"],
+  ]) {
+    const r = forekomster([ev(`${forste}T10:00:00`, `${forste}T11:00:00`, regel)], d(`${dag}T00:00:00`), d(`${dag}T23:59:59`));
+    assert.equal(r.length, 1, regel);
+    assert.equal(new Date(r[0].start_at).getHours(), 10, regel);
+  }
+  // annenhver uke: uka imellom skal være tom
+  assert.equal(forekomster([ev("2026-01-07T10:00:00", "2026-01-07T11:00:00", "biweekly")], d("2027-02-10T00:00:00"), d("2027-02-10T23:59:59")).length, 0);
+});

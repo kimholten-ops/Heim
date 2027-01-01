@@ -63,7 +63,7 @@ export default function IdagSide() {
   async function kryss(t: Gjoremal) {
     const completed = !t.completed;
     setGjoremal((alle) => alle.map((x) => (x.id === t.id ? { ...x, completed } : x)));
-    const { error } = await supabase.from("todos").update({ completed }).eq("id", t.id);
+    const { error } = await supabase.from("todos").update({ completed, completed_at: completed ? new Date().toISOString() : null }).eq("id", t.id);
     if (error) setGjoremal((alle) => alle.map((x) => (x.id === t.id ? { ...x, completed: t.completed } : x)));
   }
 

@@ -22,6 +22,14 @@ function neste(start: Date, regel: string, n: number): Date | null {
   return d;
 }
 
+/** Hopper fram til like før tidsrommet, så en gammel serie ikke må telles fra begynnelsen. */
+function forsteN(slutt: Date, regel: string, fra: Date): number {
+  const dager = (fra.getTime() - slutt.getTime()) / 86_400_000;
+  const maaneder = (fra.getFullYear() - slutt.getFullYear()) * 12 + fra.getMonth() - slutt.getMonth();
+  const n = { daily: dager, weekly: dager / 7, biweekly: dager / 14, monthly: maaneder, yearly: maaneder / 12 }[regel]!;
+  return Math.max(0, Math.floor(n) - 1);
+}
+
 /** Alle forekomster som berører [fra, til], sortert etter starttid. */
 export function forekomster<T extends KanGjentas>(hendelser: T[], fra: Date, til: Date): Forekomst<T>[] {
   const ut: Forekomst<T>[] = [];
@@ -32,7 +40,8 @@ export function forekomster<T extends KanGjentas>(hendelser: T[], fra: Date, til
       if (start <= til && slutt >= fra) ut.push({ ...h, ...serie });
       continue;
     }
-    for (let n = 0; n < MAKS; n++) {
+    const n0 = forsteN(slutt, h.recurrence, fra);
+    for (let n = n0; n < n0 + MAKS; n++) {
       const s = neste(start, h.recurrence, n);
       if (!s) continue;
       if (s > til) break;

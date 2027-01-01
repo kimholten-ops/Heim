@@ -39,7 +39,7 @@ export default function GjoremalClient() {
     const felt = "id,title,due_date,assigned_to,completed,rotation_id,created_at";
     const [apne, ferdige, r] = await Promise.all([
       supabase.from("todos").select(felt).eq("household_id", household.id).eq("completed", false).order("created_at"),
-      supabase.from("todos").select(felt).eq("household_id", household.id).eq("completed", true).gte("created_at", siden).order("created_at", { ascending: false }).limit(30),
+      supabase.from("todos").select(felt).eq("household_id", household.id).eq("completed", true).gte("completed_at", siden).order("completed_at", { ascending: false }).limit(30),
       supabase.from("todo_rotations").select("*").eq("household_id", household.id).eq("active", true).order("created_at"),
     ]);
     setAlle([...(apne.data ?? []), ...(ferdige.data ?? [])] as Gjoremal[]);
@@ -55,7 +55,7 @@ export default function GjoremalClient() {
     const completed = !t.completed;
     setFeil(null);
     setAlle((a) => a.map((x) => (x.id === t.id ? { ...x, completed } : x)));
-    const { error } = await supabase.from("todos").update({ completed }).eq("id", t.id);
+    const { error } = await supabase.from("todos").update({ completed, completed_at: completed ? new Date().toISOString() : null }).eq("id", t.id);
     if (error) { setAlle((a) => a.map((x) => (x.id === t.id ? { ...x, completed: t.completed } : x))); setFeil("Endringen ble ikke lagret. Prøv igjen."); }
   }
   async function slett(t: Gjoremal) {
